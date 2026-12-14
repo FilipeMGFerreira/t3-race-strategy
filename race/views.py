@@ -2,7 +2,6 @@ import hashlib
 import json
 import secrets
 from datetime import timedelta
-from time import monotonic
 
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
@@ -23,6 +22,7 @@ from .forms import InvitationForm, WorkspaceForm
 from .models import Invitation, Membership, Section, SignInWindow, Workspace
 from .replay import PortimaoReplay
 from .settings import BASE
+from .shanghai import shanghai_snapshot
 
 SHARED = frozenset({
     "portimao-team-number-v1", "portimao-24h-plan-v1", "portimao-248-actual-overrides-v1",
@@ -95,6 +95,8 @@ def dashboard(request, workspace_id):
         csrf=get_token(request), sections=workspace_sections(space.pk),
         source=dict(mode=space.source, label=space.get_source_display()),
     )
+    if space.source == Workspace.Source.SHANGHAI:
+        boot["source"]["viewer"] = "https://livetiming.getraceresults.com/demo#screen-results"
     # Escape markup before embedding user-controlled values in an inline script.
     serialized = json.dumps(boot).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     script = f"<script>window.t3Workspace={serialized};\n{STORAGE_SCRIPT}</script>"
@@ -140,6 +142,8 @@ def state(request, workspace_id):
 @never_cache
 def timing(request, workspace_id):
     space = membership(request, workspace_id).workspace
+    if space.source == Workspace.Source.SHANGHAI:
+        return JsonResponse(shanghai_snapshot())
     if space.source != Workspace.Source.REPLAY:
         raise Http404
     age = max(0, (timezone.now()-space.started_at).total_seconds())

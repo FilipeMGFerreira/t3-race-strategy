@@ -104,3 +104,20 @@ class WorkspaceTests(TestCase):
         self.assertEqual(visitor.get(reverse("dashboard", args=[self.space.pk])).status_code, 200)
         visitor.post(reverse("logout"))
         self.assertEqual(visitor.get(reverse("dashboard", args=[self.space.pk])).status_code, 302)
+
+    def test_shanghai_workspace_uses_provider_snapshot(self):
+        self.space.source = Workspace.Source.SHANGHAI
+        self.space.save(update_fields=["source"])
+        url = reverse("timing", args=[self.space.pk])
+        dashboard = self.client.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertContains(dashboard, '"mode": "shanghai"')
+        self.assertContains(dashboard, "https://livetiming.getraceresults.com/demo#screen-results")
+        timing = {
+            "status":"TeamStream connected", "name":"Shanghai fixture",
+            "cars":[{"no":45,"laps":1}], "elapsed":100,
+        }
+        with patch("race.views.shanghai_snapshot", return_value=timing) as connector:
+            self.assertEqual(self.client.get(url).json(), timing)
+            self.client.force_login(self.colleague)
+            self.assertEqual(self.client.get(url).status_code, 404)
+        connector.assert_called_once()

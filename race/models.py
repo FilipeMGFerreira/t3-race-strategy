@@ -8,6 +8,7 @@ class Workspace(models.Model):
     class Source(models.TextChoices):
         SAMPLE = "sample", "Sample static data"
         REPLAY = "simulation", "Portimão C1 practice replay (30×)"
+        SHANGHAI = "shanghai", "GetRaceResults Shanghai demo"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=100)

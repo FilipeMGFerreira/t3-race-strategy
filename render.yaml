@@ -5,7 +5,7 @@ services:
     plan: starter
     buildCommand: python -m pip install -r requirements.txt
     preDeployCommand: python manage.py migrate --noinput
-    startCommand: python -m gunicorn race.wsgi:application --bind 0.0.0.0:$PORT --workers 2
+    startCommand: python -m gunicorn race.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --threads 4
     healthCheckPath: /health/
     envVars:
       - key: SECRET_KEY
