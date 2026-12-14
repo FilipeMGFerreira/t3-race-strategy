@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}T3 Racing{% endblock %}</title>
+<style>
+:root{color-scheme:dark;font:16px system-ui;background:#071a23;color:#f4fbfc}
+body{margin:0}main{max-width:760px;margin:auto;padding:2rem 1rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+section{margin:1rem 0;padding:1.25rem;background:#0d2834;border:1px solid #2c4e5e;border-radius:.75rem}
+h1,h2{margin-top:0}a{color:#81e7ef}button,input,select{font:inherit;padding:.45rem .7rem;border-radius:.35rem;border:1px solid #527383}
+button{color:#071a23;background:#57d8e6;font-weight:650;cursor:pointer}
+label{display:block;margin-bottom:.3rem}.muted,.helptext{color:#b7cdd5}
+.errorlist,[role=alert]{color:#ffcb98}.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+</style>
+</head>
+<body><main>
+<header><strong>T3 Racing</strong>
+{% if request.user.is_authenticated %}<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sign out</button></form>{% endif %}
+</header>
+{% block content %}{% endblock %}
+</main></body></html>

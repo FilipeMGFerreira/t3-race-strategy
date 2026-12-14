@@ -1,0 +1,21 @@
+{% extends "race/base.html" %}
+{% block title %}Workspaces · T3 Racing{% endblock %}
+{% block content %}
+<h1>Workspaces</h1>
+{% for member in memberships %}
+<section>
+<h2><a href="{% url 'dashboard' member.workspace_id %}">{{ member.workspace.name }}</a></h2>
+<p>{{ member.workspace.get_source_display }} · {{ member.get_role_display }}</p>
+{% if member.role == "owner" %}
+<div class="row"><a href="{% url 'invite' member.workspace_id %}">Invite an engineer</a>
+{% if member.workspace.source == "simulation" %}
+<form method="post" action="{% url 'restart' member.workspace_id %}">{% csrf_token %}<button>Restart practice replay</button></form>
+{% endif %}</div>
+{% endif %}
+</section>
+{% empty %}<p>You have no workspaces yet.</p>{% endfor %}
+<section>
+<h2>Create a workspace</h2>
+<form method="post">{% csrf_token %}{{ form.as_p }}<button>Create workspace</button></form>
+</section>
+{% endblock %}
