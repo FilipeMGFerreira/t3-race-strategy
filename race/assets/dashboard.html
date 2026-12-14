@@ -741,6 +741,13 @@ function applyActualTimeEdit(edits,field,value,times) {
   }
 }
 
+function cumulativeAdvice(total) {
+  const laps = Math.floor(Math.abs(total)/Number(config.pace));
+  const direction = total > 0 ? 'Extend later' : 'Shorten later';
+  return total === 0 ? 'On plan' :
+    direction+' by '+clock(Math.abs(total))+' ('+laps+' '+(laps === 1 ? 'lap' : 'laps')+')';
+}
+
 function deltaMargins(reference,drive,carry,projected,running) {
   if (!Number.isFinite(reference) || !Number.isFinite(drive)) return ['—','—'];
   const delta = reference-drive;
@@ -753,11 +760,8 @@ function deltaMargins(reference,drive,carry,projected,running) {
   stint.title = 'Planned drive minus this stint’s drive time.';
   const cumulative = document.createElement('span');
   cumulative.className = color(total);
-  const laps = Math.floor(Math.abs(total)/Number(config.pace));
   const prefix = running ? 'Pit now · ' : projected ? 'Proposed · ' : '';
-  const direction = total > 0 ? 'Extend later' : 'Shorten later';
-  cumulative.textContent = prefix+(total === 0 ? 'On plan' :
-    direction+' by '+clock(Math.abs(total))+' ('+laps+' '+(laps === 1 ? 'lap' : 'laps')+')');
+  cumulative.textContent = prefix+cumulativeAdvice(total);
   cumulative.title = 'Cumulative delta: '+signed(total)+' at '+config.pace+' seconds per clean lap. Laps are rounded down.';
   return [stint,cumulative];
 }
@@ -1462,6 +1466,7 @@ function renderActualStrategy() {
   const driveTotals = new Map();
   const timeline = [], pitHistory = [];
   let actualPit = 0, driveCarry = 0, baselineIndex = 0, partialDrive = 0;
+  let livePitWindow = null, completedDelta = null;
   let previousExit, previousRefilledTank, previousLink;
   const owed = {short:Number(config.shortCount),long:Number(config.longCount)};
   for (let index = 0; index < length; index++) {
@@ -1562,6 +1567,9 @@ function renderActualStrategy() {
       tankReference+(anchorTank-Number(config.reserve))/fuelUsed(config,1));
     const window = candidate.length
       ? pitInWindow(config,windowStart,fuelAt,driveCap,candidate,actualPitSeconds) : null;
+    if (index === proposal.index && !recorded) {
+      livePitWindow = {window,kind,inPit:entered && values.entry <= actualTiming.elapsed};
+    }
     const margin = !actual && !planned?.stop ? '—' :
       pitMarginCell(window,planned?.stop ? planned.finish : recorded ? reference[index]?.finish : null,projected,entered ? values.entry : null,
         actualTiming.elapsed,windowStart != null ? kind : '',owed);
@@ -1574,6 +1582,7 @@ function renderActualStrategy() {
     if (Number.isFinite(candidateDrive)) {
       if (countsTowardsPlan && Number.isFinite(baseline)) {
         driveCarry += baseline-partialDrive-candidateDrive;
+        if (recorded) completedDelta = {value:driveCarry,advice:cumulativeAdvice(driveCarry),stint:index+1};
         partialDrive = 0;
         baselineIndex++;
       } else if (recorded) partialDrive += candidateDrive;
@@ -1661,7 +1670,7 @@ function renderActualStrategy() {
     addDriveStint(theoretical,stint.driver,index,stint.seconds);
     plannedPit += stint.stop?.total ?? 0;
   }
-  ownDriveTotals = {source:actualTiming.source,planned:theoretical,actual:driveTotals,plannedPit,actualPit,timeline,pitHistory,elapsed:actualTiming.elapsed};
+  ownDriveTotals = {source:actualTiming.source,planned:theoretical,actual:driveTotals,plannedPit,actualPit,timeline,pitHistory,elapsed:actualTiming.elapsed,livePitWindow,completedDelta};
   renderDriveComparison();
   window.dispatchEvent(new Event('pit-eligibility-change'));
 }
@@ -1875,7 +1884,7 @@ render();
 </section>
 </div>
 <div class="live-columns live-performance">
-<section data-panel="lap-chart" data-span="8" class="has-section-info"><details class="section-info"><summary aria-label="About Lap time chart" title="About Lap time chart">i</summary><div class="section-info-body"><p class="live-caption">Race elapsed time · coloured by driver · shaded periods mark SC and FCY</p></div></details><h2 id="lap-chart-title">Car #248 lap times</h2>
+<section data-panel="lap-chart" data-span="8" class="has-section-info"><details class="section-info"><summary aria-label="About Lap time chart" title="About Lap time chart">i</summary><div class="section-info-body"><p class="live-caption">Race elapsed time · coloured by driver · shaded periods mark SC and FCY. Dotted lines show each stint’s mean excluding pit laps.</p></div></details><h2 id="lap-chart-title">Car #248 lap times</h2>
 <form id="lap-chart-controls" class="chart-controls">
 <div class="chart-fields"><label>Car<select id="lap-chart-car"></select></label>
 <label>X min (race hours)<input name="xMin" type="number" step="any" min="0" placeholder="Auto"></label>
@@ -1884,7 +1893,7 @@ render();
 <label>Y max (mm:ss)<input name="yMax" type="text" placeholder="Auto"></label></div>
 <button type="submit">Apply axes</button><button type="button" id="lap-chart-reset">Reset axes</button>
 <small id="lap-chart-error" class="warning" role="status"></small>
-</form><canvas id="live-chart" role="img" aria-label="Simulated lap time evolution across two driver stints"></canvas><div id="chart-key"></div><details><summary>Lap data</summary><div class="tables lap-scroll"><table><thead><tr><th>Lap</th><th>Race elapsed</th><th>Driver</th><th>Lap time</th><th>Condition</th></tr></thead><tbody id="live-laps"></tbody></table></div></details></section>
+</form><canvas id="live-chart" role="img" aria-label="Lap times and stint averages"></canvas><div id="chart-key"></div><details><summary>Lap data</summary><div class="tables lap-scroll"><table><thead><tr><th>Lap</th><th>Race elapsed</th><th>Driver</th><th>Lap time</th><th>Condition</th></tr></thead><tbody id="live-laps"></tbody></table></div></details></section>
 <section data-panel="fastest-lap" data-span="4"><h2>Fastest lap · last completed block</h2>
 <div class="standings-views" id="fastest-views" role="group" aria-label="Fastest lap category"></div>
 <p class="live-caption" id="live-block"></p>
@@ -1895,6 +1904,12 @@ render();
 </details>
 </section>
 </div>
+<section data-panel="pace-analysis" data-span="12" class="has-section-info">
+<details class="section-info"><summary aria-label="About Pace vs target" title="About Pace vs target">i</summary><div class="section-info-body"><p>Recorded lap time minus the clean lap pace from Info. Negative values are gains. The running gap resets at pit exit. Pit laps are excluded, and SC and FCY laps are included and labelled.</p></div></details>
+<h2>Car <span data-team-car>#248</span> pace vs target</h2>
+<div class="strategy-data-header"><label>Stint<select id="pace-stint"><option value="">Current or latest stint</option></select></label><p id="pace-summary" role="status"></p></div>
+<div class="tables lap-scroll"><table><thead><tr><th>Race lap</th><th>Lap time</th><th>Condition</th><th>Gap to target</th><th>Cumulative gap</th></tr></thead><tbody id="pace-laps"></tbody></table></div>
+</section>
 <section data-panel="pit-timer" data-span="12" aria-labelledby="pit-timers-heading" class="has-section-info"><details class="section-info"><summary aria-label="About Pit timer" title="About Pit timer">i</summary><div class="section-info-body"><p><small>Rehearsal controls. Standings stay on the demo snapshot.</small></p></div></details>
 <div class="pit-timer-header"><div><h2 id="pit-timers-heading">Car <span data-team-car>#248</span> pit timer</h2><small id="pit-timer-status" role="status">Waiting for pit entry</small></div><div class="pit-exit-estimate"><label>Estimated pit box to exit (s)<input id="pit-exit-estimate" type="number" min="0" step="0.1" inputmode="decimal"></label></div></div>
 <span class="pit-timer-value" id="pit-elapsed" aria-label="Elapsed pit time">—</span>
@@ -2070,6 +2085,71 @@ render();
   function selectedCar() {
     return cars.find(car => car.no === Number(chartCar.value)) ?? cars.find(car => car.no === teamCar) ?? cars[0];
   }
+  function timedStints(car) {
+    if (!car) return [];
+    const pits = racePitVisits(car.no,car.pits).slice().sort((a,b)=>a.entry-b.entry);
+    const stints = [];
+    let start = 0;
+    for (const pit of pits) {
+      if (!Number.isFinite(pit.entry) || pit.entry < start || pit.entry > elapsed) continue;
+      stints.push({start,end:pit.entry,laps:[]});
+      if (!Number.isFinite(pit.exit) || pit.exit > elapsed) {
+        start = null;
+        break;
+      }
+      start = pit.exit;
+    }
+    if (start != null) stints.push({start,end:Math.max(start,elapsed),laps:[]});
+    const laps = (lapData.get(car.no) ?? []).filter(lap=>
+      lap.condition !== 'Pit lap' && Number.isFinite(lap.seconds) && lap.seconds > 0);
+    let index = 0;
+    for (const lap of laps) {
+      while (index < stints.length && lap.time > stints[index].end) index++;
+      const stint = stints[index];
+      if (stint && lap.time > stint.start) stint.laps.push(lap);
+    }
+    return stints;
+  }
+
+  const pacePicker = get('pace-stint');
+  let paceSignature = '';
+  pacePicker.onchange = () => paintPaceAnalysis();
+  function paintPaceAnalysis() {
+    const car = cars.find(entry=>entry.no === teamCar);
+    const stints = timedStints(car);
+    const selected = pacePicker.value;
+    if (pacePicker.options.length !== stints.length+1) {
+      pacePicker.replaceChildren(new Option('Current or latest stint',''),
+        ...stints.map((stint,index)=>new Option('Stint '+(index+1),String(index))));
+      pacePicker.value = stints[Number(selected)] ? selected : '';
+    }
+    const index = pacePicker.value === '' ? stints.length-1 : Number(pacePicker.value);
+    const laps = stints[index]?.laps ?? [];
+    const target = Number(config.pace);
+    const signature = JSON.stringify([car?.no,actualTiming?.session,index,target,laps]);
+    if (signature === paceSignature) return;
+    paceSignature = signature;
+    const table = get('pace-laps');
+    table.replaceChildren();
+    const summary = get('pace-summary');
+    const label = gap => (gap < 0 ? '−' : '+')+Math.abs(gap).toFixed(3)+'s';
+    function gapCell(gap) {
+      const cell = document.createElement('span');
+      cell.textContent = label(gap);
+      cell.className = gap > 0 ? 'delta-positive' : gap < 0 ? 'delta-negative' : '';
+      return cell;
+    }
+    let cumulative = 0;
+    for (const lap of laps) {
+      const gap = lap.seconds-target;
+      cumulative += gap;
+      addLiveRow(table,[lap.no,lapLabel(lap.seconds),lap.condition ?? '—',gapCell(gap),gapCell(cumulative)]);
+    }
+    summary.textContent = 'Target '+lapLabel(target)+(laps.length
+      ? ' · Stint '+(index+1)+' · '+laps.length+' timed laps · '+label(cumulative)+' vs target'
+      : ' · Waiting for timed laps in this stint.');
+  }
+
   function paintLapChart() {
     const car = selectedCar();
     const data = lapData.get(car?.no) ?? [];
@@ -2087,6 +2167,10 @@ render();
       item.textContent = '● '+label;
       key.append(item);
     }
+    const average = document.createElement('span');
+    average.textContent = '··· Stint average';
+    average.style.color = '#f4fbfc';
+    key.append(average);
     drawChart();
   }
   const secondsLabel = value => value == null ? '—' : typeof value === 'string' ? '+' + value : value === 0 ? '—' : '+' + value.toFixed(1) + 's';
@@ -2392,6 +2476,16 @@ render();
       if (!Number.isFinite(pit.exit)) continue;
       ctx.beginPath();ctx.moveTo(x(pit.exit),top);ctx.lineTo(x(pit.exit),bottom);ctx.stroke();
     }
+    ctx.setLineDash([2,4]);
+    ctx.strokeStyle = '#f4fbfc';
+    for (const {start,end,laps} of timedStints(car)) {
+      if (!laps.length) continue;
+      const average = laps.reduce((sum,lap)=>sum+lap.seconds,0)/laps.length;
+      ctx.beginPath();
+      ctx.moveTo(x(start),y(average));
+      ctx.lineTo(x(end),y(average));
+      ctx.stroke();
+    }
     ctx.setLineDash([]);
     for (const lap of trackLaps) {
       ctx.fillStyle = lap.condition === 'Pit lap' ? '#ffd39c' : driverColors[driverNames.indexOf(lapDisplayDriver(car,lap)) % driverColors.length];
@@ -2651,7 +2745,10 @@ render();
   function paint() {
     const currentDrivers = driversOf(config);
     const driverName = index => currentDrivers[index] ?? currentDrivers[0];
-    const planned = (!liveMode || cars.some(car=>car.no===teamCar)) && activePlan().find(stint => stint.stop && stint.finish >= elapsed);
+    const strategy = ownDriveTotals?.livePitWindow;
+    const window = strategy?.window;
+    const until = window ? Math.max(0,window.earliest-elapsed) : null;
+    const lastDelta = ownDriveTotals?.completedDelta;
     const summary = get('live-summary');
     summary.replaceChildren();
     const overallIndex = cars.findIndex(car => car.no === teamCar);
@@ -2660,20 +2757,28 @@ render();
     const classIndex = inClass.findIndex(car => car.no === teamCar);
     const ahead = classIndex > 0 ? inClass[classIndex-1] : null;
     const behind = classIndex >= 0 ? inClass[classIndex+1] : null;
-    for (const [label,value,detail] of [
+    for (const [label,value,detail,color] of [
       ['Overall position',ours ? 'P'+(overallIndex+1)+' / '+cars.length : '—'],
       ['Class position'+(ours?.category ? ' · '+ours.category : ''),classIndex >= 0 ? 'P'+(classIndex+1)+' / '+inClass.length : '—'],
       [ahead ? 'Class ahead · #'+ahead.no : 'Class car ahead',secondsLabel(ahead ? classificationGap(ours,ahead) : null).replace(/^\+/,'')],
       [behind ? 'Class behind · #'+behind.no : 'Class car behind',secondsLabel(behind ? classificationGap(behind,ours) : null).replace(/^\+/,'')],
-      ['Current driver',liveMode ? ours?.driver ?? '—' : driverName(1)],['Next planned pit-in',planned ? clock(planned.finish - elapsed) : '—',
-        planned ? '≈ ' + Math.ceil((planned.finish - elapsed) / Number(config.pace)) + ' laps left' : '']
+      ['Current driver',liveMode ? ours?.driver ?? '—' : driverName(1)],
+      ['Pit window opens in',!ours ? '—' : strategy?.inPit ? 'In pits' : !window ? '—'
+        : elapsed > window.latest ? 'Closed' : until === 0 ? 'Open now' : clock(Math.ceil(until)),
+        ours && window && !strategy.inPit && elapsed <= window.latest
+          ? '≈ '+Math.ceil(until/Number(config.pace))+' laps · closes '+clock(window.latest)+' elapsed'
+          : ours && strategy?.kind && !strategy.inPit && !window ? 'No feasible window' : ''],
+      ['Cumulative delta · last stint',ours && lastDelta ? (lastDelta.value < 0 ? '−' : '+')+clock(Math.abs(lastDelta.value)) : '—',
+        ours && lastDelta ? 'Stint '+lastDelta.stint+' · '+lastDelta.advice : '',
+        lastDelta?.value > 0 ? 'delta-positive' : lastDelta?.value < 0 ? 'delta-negative' : '']
     ]) {
       const card = document.createElement('div'), title = document.createElement('span'), number = document.createElement('b');
-      card.className = 'metric';title.textContent = label;number.textContent = value;card.append(title,number);
+      card.className = 'metric';title.textContent = label;number.textContent = value;
+      if (color) number.className = color;
+      card.append(title,number);
       if (detail) {
         const estimate = document.createElement('small');
         estimate.textContent = detail;
-        estimate.title = 'Estimated from the clean lap pace in the pre-race planner';
         card.append(estimate);
       }
       summary.append(card);
@@ -2683,6 +2788,7 @@ render();
     paintOnTrack();
     paintFastestBlock(elapsed);
     paintLapChart();
+    paintPaceAnalysis();
   }
   function editDashboardLayout() {
     const key = 'portimao-dashboard-layout-v1';
