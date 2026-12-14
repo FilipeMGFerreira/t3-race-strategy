@@ -20,6 +20,7 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .strategy-comparison th,.strategy-comparison td,.strategy-actual th,.strategy-actual td{padding:7px}.strategy-comparison td input,.strategy-actual td input{width:7.8ch;min-width:0}
 .strategy-actual td:first-of-type + td input{width:13ch}
 .strategy-actual td label small,.plan-time small,.actual-state{display:block}
+.delta-positive{color:#ff9797}.delta-negative{color:#8accff}
 .strategy-actual{border-color:#3e8495;box-shadow:inset 0 3px var(--accent);min-width:0}.strategy-actual h2{font-size:1.55rem}
 .actual-projected{color:#c3c9cf;background:#303940}
 .actual-recorded{background:#a9ef861c}
@@ -172,10 +173,10 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 </section>
 <div class="strategy-comparison">
 
-<section data-panel="theoretical-plan" data-span="12" class="has-section-info"><details class="section-info"><summary aria-label="About Theoretical plan" title="About Theoretical plan">i</summary><div class="section-info-body"><p><small>Drag a column divider to resize. Times show race elapsed, with UTC below. The stop clock runs from pit entry to pit exit. Each visit budgets for a refill and driver change, with service tasks timed sequentially. Choose a driver for each stint or use the automatic rotation. Assign tyres and brake pads to any stop. Clear fuel added to use the automatic refill estimate. A stint in this model runs from race start or pit-out to pit-in or scheduled finish.</small></p><p><small>* Fuel estimate uses on-track time at the entered hourly burn and carries the estimated tank level forward after each refill. The final-stint check budgets one extra lap at the entered pace before applying the 3 L finish threshold.</small></p><p>Enter alternative start and pit-in times as race elapsed (HH:MM:SS). Editing pit exit shifts the next stint start and recalculates its drive time. The Alternative delta is measured against the Original plan. Expected laps use drive time divided by the clean lap pace, rounded down to whole laps.</p></div></details><h2>Theoretical plan</h2>
+<section data-panel="theoretical-plan" data-span="12" class="has-section-info"><details class="section-info"><summary aria-label="About Theoretical plan" title="About Theoretical plan">i</summary><div class="section-info-body"><p><small>Drag a column divider to resize. Times show race elapsed, with UTC hours and minutes below. The stop clock runs from pit entry to pit exit. Each visit budgets for a refill and driver change, with service tasks timed sequentially. Choose a driver for each stint or use the automatic rotation. Assign tyres and brake pads to any stop. Clear fuel added to use the automatic refill estimate. A stint in this model runs from race start or pit-out to pit-in or scheduled finish.</small></p><p><small>* Fuel estimate uses on-track time at the entered hourly burn and carries the estimated tank level forward after each refill. Edit Fuel left to use a measured or planned value. Clear it to restore automatic estimation. The final-stint check budgets one extra lap at the entered pace before applying the 3 L finish threshold.</small></p><p>Enter alternative start and pit-in times as race elapsed (HH:MM:SS). Editing pit exit shifts the next stint start and recalculates its drive time. The Alternative delta is measured against the Original plan. Expected laps use drive time divided by the clean lap pace, rounded down to whole laps.</p></div></details><h2>Theoretical plan</h2>
 <label class="plan-version-control">Active plan<select id="plan-version"><option value="original">Original</option><option value="alternate">Alternative</option></select></label>
 <div id="original-plan"><p id="findings" aria-live="polite"></p>
-<div class="tables"><table id="plan-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit exit</th><th>Drive</th><th>Delta margin</th><th>Expected laps</th><th>Fuel left*</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Pit time</th><th>Time spare / over</th><th>Ballast / change</th></tr></thead><tbody id="schedule"></tbody></table></div>
+<div class="tables"><table id="plan-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit exit</th><th>Drive</th><th>Delta margin</th><th>Expected laps</th><th>Fuel left (L)</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Pit time</th><th>Time spare / over</th><th>Ballast / change</th></tr></thead><tbody id="schedule"></tbody></table></div>
 </div>
 <div id="alternate-plan" class="alternate-plan" hidden>
 <p id="alternate-findings" class="warning" role="status"></p><small id="alternate-status" role="status"></small>
@@ -343,12 +344,13 @@ function stopBudget(config,stop,estimatedLitres) {
 function fuelUsed(config,seconds) {
   return Math.max(0,seconds) * Number(config.burnHour) / 3600;
 }
-function fuelForStint(settings,seconds,startingFuel,stop) {
-  const fuel = startingFuel-fuelUsed(settings,seconds);
+function fuelForStint(settings,seconds,startingFuel,stop,fuelOverride) {
+  const estimate = startingFuel-fuelUsed(settings,seconds);
+  const fuel = Number.isFinite(fuelOverride) ? fuelOverride : estimate;
   const target = Number(settings.fuel);
   const budget = stop ? stopBudget(settings,stop,Math.min(target,Math.max(0,target-fuel))) : null;
   const after = budget ? Math.min(35,Math.max(0,fuel)+budget.litres) : Math.max(0,fuel);
-  return {fuel,stop:budget,startingFuel,after};
+  return {fuel,estimate,stop:budget,startingFuel,after};
 }
 function expectedLaps(seconds) {
   return Math.floor(seconds/Number(config.pace));
@@ -358,7 +360,7 @@ function simulate(config, stops) {
     const slots = allocate(config,stops.length + 1,budget);
     let fuel = Number(config.fuel);
     const pit = stops.map((stop,index)=>{
-      const result = fuelForStint(config,slots[index].seconds,fuel,stop);
+      const result = fuelForStint(config,slots[index].seconds,fuel,stop,config.fuelLeftOverrides?.[index]);
       fuel = result.after;
       return result.stop;
     });
@@ -385,14 +387,15 @@ function simulate(config, stops) {
     const {driver,seconds} = slot;
     const finish = elapsed + seconds;
     const stop = pit[index];
-    const {fuel,after} = fuelForStint(config,seconds,startingFuel,stop);
+    const fuelOverride = config.fuelLeftOverrides?.[index];
+    const {fuel,estimate,after} = fuelForStint(config,seconds,startingFuel,stop,fuelOverride);
     startingFuel = after;
     const stats = totals.get(driver);
     if (stats.last !== null) stats.rest = Math.min(stats.rest,elapsed - stats.last);
     stats.count++;
     stats.drive += seconds;
     stats.last = finish;
-    stints.push({driver,seconds,start:elapsed,finish,stop,fuel,long:seconds > config.max * 60,low:fuel < config.reserve - 1e-8});
+    stints.push({driver,seconds,start:elapsed,finish,stop,fuel,estimate,fuelOverride,long:seconds > config.max * 60,low:fuel < config.reserve - 1e-8});
     elapsed = finish + (stop?.total ?? 0);
   }
   return {pitSeconds,budget,counts,totals,stints};
@@ -428,6 +431,41 @@ function row(body, values) {
 }
 function stamp(seconds) {
   return new Date(Date.parse(config.start + 'Z') + seconds * 1000).toISOString().slice(5,19).replace('T',' ');
+}
+function stampHourMinute(seconds) {
+  return stamp(seconds).slice(-8,-3);
+}
+function fuelLeftControl(stint,index,alternative=false) {
+  const box = document.createElement('label');
+  box.className = 'plan-time';
+  const input = document.createElement('input');
+  input.type = 'number';
+  input.min = '0';
+  input.max = '35';
+  input.step = 'any';
+  input.setAttribute('aria-label',(alternative ? 'Alternative' : 'Original')+' stint '+(index+1)+' fuel left (L)');
+  input.placeholder = stint.estimate.toFixed(1);
+  input.value = stint.fuelOverride ?? '';
+  input.onchange = () => {
+    if (!input.reportValidity()) return;
+    if (alternative) {
+      if (input.value === '') delete alternate[index].fuelOverride;
+      else alternate[index].fuelOverride = input.valueAsNumber;
+      saveAlternate();
+    } else {
+      config.fuelLeftOverrides ??= {};
+      if (input.value === '') delete config.fuelLeftOverrides[index];
+      else config.fuelLeftOverrides[index] = input.valueAsNumber;
+      save();
+    }
+    render();
+  };
+  box.append(input);
+  const detail = document.createElement('small');
+  detail.textContent = (Number.isFinite(stint.fuelOverride) ? 'Manual' : 'Estimated')+(stint.low ? ' · low' : '');
+  if (stint.low) detail.className = 'warning';
+  box.append(detail);
+  return box;
 }
 function updateStop(index, name, value) {
   stops[index][name] = value;
@@ -534,7 +572,7 @@ function render() {
   result.stints.forEach((stint,index) => {
     row(schedule,[index + 1,driverControl(index),planTime(stint.start),planTime(stint.finish),
       stint.stop ? planTime(stint.finish+stint.stop.total) : '—',stintDurationLabel(stint),
-      deltaMargin(stint.seconds,stint.seconds,0,false,false),expectedLaps(stint.seconds),stint.fuel.toFixed(1) + ' L' + (stint.low ? ' · low' : ''),
+      deltaMargin(stint.seconds,stint.seconds,0,false,false),expectedLaps(stint.seconds),fuelLeftControl(stint,index),
       ...controls(stint.stop,index),ballastCell(stint,result.stints[index-1],index)]);
     if (stint.stop) schedule.lastElementChild.className = 'plan-'+stint.stop.kind+'-stop';
   });
@@ -552,6 +590,8 @@ form.onsubmit = event => {
   const drivers = driversOf(next);
   next.stintDrivers = Object.fromEntries(Object.entries(config.stintDrivers ?? {})
     .filter(([index,driver]) => Number(index) <= stops.length && drivers.includes(driver)));
+  next.fuelLeftOverrides = Object.fromEntries(Object.entries(config.fuelLeftOverrides ?? {})
+    .filter(([index,value])=>Number(index) <= stops.length && Number.isFinite(value)));
   config = next;
   save();
   render();
@@ -605,7 +645,7 @@ function planTime(seconds) {
   const box = document.createElement('span');
   box.className = 'plan-time';
   const utc = document.createElement('small');
-  utc.textContent = stamp(seconds);
+  utc.textContent = stampHourMinute(seconds);
   box.append(clock(seconds),utc);
   return box;
 }
@@ -707,12 +747,17 @@ function deltaMargin(reference,drive,carry,projected,running) {
   const delta = reference-drive;
   const total = carry+delta;
   const signed = value => (value < 0 ? '−' : '+')+clock(Math.abs(value));
-  cell.textContent = signed(delta);
+  const value = document.createElement('span');
+  value.className = delta > 0 ? 'delta-positive' : delta < 0 ? 'delta-negative' : '';
+  value.textContent = signed(delta);
   const detail = document.createElement('small');
+  detail.className = total > 0 ? 'delta-positive' : total < 0 ? 'delta-negative' : '';
+  const laps = (Math.abs(total)/Number(config.pace)).toFixed(2);
   detail.textContent = (running ? 'Pit now · ' : projected ? 'Proposed · ' : '')+
-    (total > 0 ? 'Extend later by '+clock(total) : total < 0 ? 'Shorten later by '+clock(-total) : 'On plan');
-  cell.title = 'This stint: planned drive minus actual, proposed or current drive. The line below shows the cumulative drive-time change for later stints.';
-  cell.append(detail);
+    (total > 0 ? 'Extend later by '+laps+' laps' : total < 0 ? 'Shorten later by '+laps+' laps' : 'On plan');
+  cell.title = 'This stint: planned drive minus actual, proposed or current drive. Cumulative change: '+
+    signed(total)+' at '+config.pace+' seconds per clean lap.';
+  cell.append(value,detail);
   return cell;
 }
 
@@ -1649,15 +1694,15 @@ function calculateAlternateStint(stint,startingFuel=Number(config.fuel)) {
   const service = raw?.service ?? '';
   const stop = raw ? {...raw,tyres:Boolean(raw.tyres ?? /tyres/i.test(service)),
     brakes:Boolean(raw.brakes ?? /brake/i.test(service))} : null;
-  const fuel = fuelForStint(config,seconds,startingFuel,stop);
+  const fuel = fuelForStint(config,seconds,startingFuel,stop,stint.fuelOverride);
   if (fuel.stop && Number.isFinite(stint.pitSeconds)) {
     fuel.stop.total = stint.pitSeconds;
   }
   return {...stint,...fuel,seconds,long:seconds > config.max*60,low:fuel.fuel < config.reserve-1e-8};
 }
 function copyOriginalPlan() {
-  return simulate(config,stops).stints.map(({driver,start,finish,stop}) => ({
-    driver,start,finish,stop:stop ? {kind:stop.kind,tyres:stop.tyres,brakes:stop.brakes,extra:stop.extra,fuelAdded:stop.fuelAdded} : null
+  return simulate(config,stops).stints.map(({driver,start,finish,stop,fuelOverride}) => ({
+    driver,start,finish,fuelOverride,stop:stop ? {kind:stop.kind,tyres:stop.tyres,brakes:stop.brakes,extra:stop.extra,fuelAdded:stop.fuelAdded} : null
   }));
 }
 planPicker.onchange = () => {
@@ -1704,7 +1749,7 @@ function alternateTimeControl(stint,index,field,label) {
     render();
   };
   const utc = document.createElement('small');
-  if (field !== 'drive') utc.textContent = stamp(shown);
+  if (field !== 'drive') utc.textContent = stampHourMinute(shown);
   else if (stint.seconds < minimumStint(config) || stint.long) utc.textContent = stintDurationLabel(stint);
   box.append(input,utc);
   return box;
@@ -1752,7 +1797,7 @@ function renderAlternatePlan() {
   stints.forEach((stint,index) => {
     const baselineDrive = baseline[index]?.seconds;
     const delta = deltaMargin(baselineDrive,stint.seconds,carry,false,false);
-    delta.title = 'Drive time difference against the Original theoretical plan. The line below shows the cumulative change.';
+    delta.title += ' The Original theoretical plan is the baseline.';
     if (Number.isFinite(baselineDrive)) carry += baselineDrive-stint.seconds;
     const kind = stint.stop?.kind;
     const suffix = kind && remaining[kind] > 0 ? remainingStopPlan(stints,index,remaining,kind) : [];
@@ -1783,7 +1828,7 @@ function renderAlternatePlan() {
     row(body,[index+1,driver,alternateTimeControl(stint,index,'start','start'),alternateTimeControl(stint,index,'finish','pit-in or finish'),
       stint.stop ? alternateTimeControl(stint,index,'exit','alternative pit exit') : '—',margin,
       alternateTimeControl(stint,index,'drive','alternative drive time'),delta,expectedLaps(stint.seconds),
-      stint.fuel.toFixed(1)+' L'+(stint.low ? ' · low' : ''),...controls(stint.stop,index,updateAlternateStop,true),
+      fuelLeftControl(stint,index,true),...controls(stint.stop,index,updateAlternateStop,true),
       ballastCell(stint,stints[index-1],index),remove]);
     if (stint.stop) body.lastElementChild.className = 'plan-'+stint.stop.kind+'-stop';
   });
