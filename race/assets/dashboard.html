@@ -167,7 +167,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 <h2 id="actual-heading">Actual race strategy · <span data-team-car>#248</span></h2>
 <p id="actual-source" role="status">Waiting for timing data.</p><p id="actual-proposal-status" role="status"></p>
 
-<div class="tables"><table id="actual-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Stint start</th><th>Pit entry</th><th>Pit exit</th><th>Stint time</th><th>Pit-in margin</th><th>Delta margin</th><th>Laps done</th><th>Pit time</th><th>Fuel added (L)</th><th>Tank at pit-in / now (L)</th><th>Notes</th><th>Corrections</th></tr></thead><tbody id="actual-stints"></tbody></table></div>
+<div class="tables"><table id="actual-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Stint start</th><th>Pit entry</th><th>Pit time</th><th>Pit exit</th><th>Stint time</th><th>Pit-in margin</th><th>Stint delta margin</th><th>Cumulative delta margin</th><th>Laps done</th><th>Fuel added (L)</th><th>Tank at pit-in / now (L)</th><th>Notes</th><th>Corrections</th></tr></thead><tbody id="actual-stints"></tbody></table></div>
 <button id="actual-add" type="button">Add stint</button>
 <small id="actual-save" role="status"></small>
 </section>
@@ -176,11 +176,11 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 <section data-panel="theoretical-plan" data-span="12" class="has-section-info"><details class="section-info"><summary aria-label="About Theoretical plan" title="About Theoretical plan">i</summary><div class="section-info-body"><p><small>Drag a column divider to resize. Times show race elapsed, with UTC hours and minutes below. The stop clock runs from pit entry to pit exit. Each visit budgets for a refill and driver change, with service tasks timed sequentially. Choose a driver for each stint or use the automatic rotation. Assign tyres and brake pads to any stop. Clear fuel added to use the automatic refill estimate. A stint in this model runs from race start or pit-out to pit-in or scheduled finish.</small></p><p><small>* Fuel estimate uses on-track time at the entered hourly burn and carries the estimated tank level forward after each refill. Edit Fuel left to use a measured or planned value. Clear it to restore automatic estimation. The final-stint check budgets one extra lap at the entered pace before applying the 3 L finish threshold.</small></p><p>Enter alternative start and pit-in times as race elapsed (HH:MM:SS). Editing pit exit shifts the next stint start and recalculates its drive time. The Alternative delta is measured against the Original plan. Expected laps use drive time divided by the clean lap pace, rounded down to whole laps.</p></div></details><h2>Theoretical plan</h2>
 <label class="plan-version-control">Active plan<select id="plan-version"><option value="original">Original</option><option value="alternate">Alternative</option></select></label>
 <div id="original-plan"><p id="findings" aria-live="polite"></p>
-<div class="tables"><table id="plan-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit exit</th><th>Drive</th><th>Delta margin</th><th>Expected laps</th><th>Fuel left (L)</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Pit time</th><th>Time spare / over</th><th>Ballast / change</th></tr></thead><tbody id="schedule"></tbody></table></div>
+<div class="tables"><table id="plan-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit time</th><th>Pit exit</th><th>Drive</th><th>Stint delta margin</th><th>Cumulative delta margin</th><th>Expected laps</th><th>Fuel left (L)</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Time spare / over</th><th>Ballast / change</th></tr></thead><tbody id="schedule"></tbody></table></div>
 </div>
 <div id="alternate-plan" class="alternate-plan" hidden>
 <p id="alternate-findings" class="warning" role="status"></p><small id="alternate-status" role="status"></small>
-<div class="tables"><table id="alternative-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit exit</th><th>Pit-in window</th><th>Drive</th><th>Delta margin</th><th>Expected laps</th><th>Fuel left (L)</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Pit time</th><th>Time spare / over</th><th>Ballast / change</th><th>Actions</th></tr></thead><tbody id="alternate-schedule"></tbody></table></div>
+<div class="tables"><table id="alternative-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Start</th><th>Pit-in / finish</th><th>Pit time</th><th>Pit exit</th><th>Pit-in window</th><th>Drive</th><th>Stint delta margin</th><th>Cumulative delta margin</th><th>Expected laps</th><th>Fuel left (L)</th><th>Stop class</th><th>Service</th><th>Extra (sec)</th><th>Fuel added (L)</th><th>Time spare / over</th><th>Ballast / change</th><th>Actions</th></tr></thead><tbody id="alternate-schedule"></tbody></table></div>
 <button type="button" id="alternate-add">Add alternative stint</button>
 </div>
 <button id="print">Print plan</button><button id="export">Export schedule CSV</button></section>
@@ -491,15 +491,25 @@ function driverControl(index) {
   };
   return select;
 }
+function plannedPitTime(stop) {
+  if (!stop) return '—';
+  const time = document.createElement('span');
+  time.className = 'plan-time';
+  time.textContent = clock(stop.total);
+  const fuel = document.createElement('small');
+  fuel.textContent = stop.litres.toFixed(1)+' L · '+stop.refuelSeconds+'s fuel';
+  time.append(fuel);
+  return time;
+}
 function controls(stop,index,update=updateStop,allowNoStop=false) {
-  if (!stop && !allowNoStop) return ['—','—','—','—','—','—'];
+  if (!stop && !allowNoStop) return ['—','—','—','—','—'];
   const type = document.createElement('select');
   type.setAttribute('aria-label','Stop ' + (index + 1) + ' class');
   if (allowNoStop) type.add(new Option('No stop',''));
   for (const kind of ['short','long']) type.add(new Option(kind === 'short' ? 'Short' : 'Long',kind));
   type.value = stop?.kind ?? '';
   type.onchange = () => update(index,'kind',type.value);
-  if (!stop) return [type,'—','—','—','—','—'];
+  if (!stop) return [type,'—','—','—','—'];
   const services = document.createElement('div');
   for (const [name,text] of [['tyres','Tyres'],['brakes','Brake pads']]) {
     const label = document.createElement('label');
@@ -522,12 +532,6 @@ function controls(stop,index,update=updateStop,allowNoStop=false) {
     update(index,'extra',+extra.value);
   };
   const spare = stop.spare < 0 ? Math.abs(stop.spare) + 's over' : stop.spare + 's spare';
-  const pitTime = document.createElement('span');
-  pitTime.textContent = clock(stop.total);
-  const refill = document.createElement('small');
-  refill.textContent = stop.litres.toFixed(1)+' L · '+stop.refuelSeconds+'s fuel';
-  pitTime.className = 'plan-time';
-  pitTime.append(refill);
   const fuelInput = document.createElement('input');
   fuelInput.type = 'number';
   fuelInput.min = '0';
@@ -540,7 +544,7 @@ function controls(stop,index,update=updateStop,allowNoStop=false) {
     if (!fuelInput.reportValidity()) return;
     update(index,'fuelAdded',fuelInput.value === '' ? null : fuelInput.valueAsNumber);
   };
-  return [type,services,extra,fuelInput,pitTime,spare];
+  return [type,services,extra,fuelInput,spare];
 }
 function stintDurationLabel(stint) {
   return clock(stint.seconds)+(stint.seconds < minimumStint(config) ? ' · below min' : stint.long ? ' · over cap' : '');
@@ -570,9 +574,9 @@ function render() {
   findings.className = warnings.length ? 'warning' : 'good';
   findings.textContent = warnings.length ? warnings.join(' · ') : 'Meets the entered stop mix, stint limits and modelled fuel thresholds.';
   result.stints.forEach((stint,index) => {
-    row(schedule,[index + 1,driverControl(index),planTime(stint.start),planTime(stint.finish),
+    row(schedule,[index + 1,driverControl(index),planTime(stint.start),planTime(stint.finish),plannedPitTime(stint.stop),
       stint.stop ? planTime(stint.finish+stint.stop.total) : '—',stintDurationLabel(stint),
-      deltaMargin(stint.seconds,stint.seconds,0,false,false),expectedLaps(stint.seconds),fuelLeftControl(stint,index),
+      ...deltaMargins(stint.seconds,stint.seconds,0,false,false),expectedLaps(stint.seconds),fuelLeftControl(stint,index),
       ...controls(stint.stop,index),ballastCell(stint,result.stints[index-1],index)]);
     if (stint.stop) schedule.lastElementChild.className = 'plan-'+stint.stop.kind+'-stop';
   });
@@ -737,28 +741,25 @@ function applyActualTimeEdit(edits,field,value,times) {
   }
 }
 
-function deltaMargin(reference,drive,carry,projected,running) {
-  const cell = document.createElement('span');
-  cell.className = 'plan-time';
-  if (!Number.isFinite(reference) || !Number.isFinite(drive)) {
-    cell.textContent = '—';
-    return cell;
-  }
+function deltaMargins(reference,drive,carry,projected,running) {
+  if (!Number.isFinite(reference) || !Number.isFinite(drive)) return ['—','—'];
   const delta = reference-drive;
   const total = carry+delta;
   const signed = value => (value < 0 ? '−' : '+')+clock(Math.abs(value));
-  const value = document.createElement('span');
-  value.className = delta > 0 ? 'delta-positive' : delta < 0 ? 'delta-negative' : '';
-  value.textContent = signed(delta);
-  const detail = document.createElement('small');
-  detail.className = total > 0 ? 'delta-positive' : total < 0 ? 'delta-negative' : '';
-  const laps = (Math.abs(total)/Number(config.pace)).toFixed(2);
-  detail.textContent = (running ? 'Pit now · ' : projected ? 'Proposed · ' : '')+
-    (total > 0 ? 'Extend later by '+laps+' laps' : total < 0 ? 'Shorten later by '+laps+' laps' : 'On plan');
-  cell.title = 'This stint: planned drive minus actual, proposed or current drive. Cumulative change: '+
-    signed(total)+' at '+config.pace+' seconds per clean lap.';
-  cell.append(value,detail);
-  return cell;
+  const color = value => value > 0 ? 'delta-positive' : value < 0 ? 'delta-negative' : '';
+  const stint = document.createElement('span');
+  stint.className = color(delta);
+  stint.textContent = signed(delta);
+  stint.title = 'Planned drive minus this stint’s drive time.';
+  const cumulative = document.createElement('span');
+  cumulative.className = color(total);
+  const laps = Math.floor(Math.abs(total)/Number(config.pace));
+  const prefix = running ? 'Pit now · ' : projected ? 'Proposed · ' : '';
+  const direction = total > 0 ? 'Extend later' : 'Shorten later';
+  cumulative.textContent = prefix+(total === 0 ? 'On plan' :
+    direction+' by '+clock(Math.abs(total))+' ('+laps+' '+(laps === 1 ? 'lap' : 'laps')+')');
+  cumulative.title = 'Cumulative delta: '+signed(total)+' at '+config.pace+' seconds per clean lap. Laps are rounded down.';
+  return [stint,cumulative];
 }
 
 function actualField(id,field,value,projected,overridden,times) {
@@ -809,7 +810,7 @@ function actualField(id,field,value,projected,overridden,times) {
   input.oninput = () => input.setCustomValidity('');
   return box;
 }
-function makeColumnsResizable(id,defaults,insertedColumn) {
+function makeColumnsResizable(id,defaults,insertedColumn,movedColumn) {
   const table = byId(id);
   const headers = [...table.tHead.rows[0].cells];
   const key = 'portimao-strategy-column-widths-' + id;
@@ -818,6 +819,10 @@ function makeColumnsResizable(id,defaults,insertedColumn) {
   if (Array.isArray(saved)) {
     const additions = Array.isArray(insertedColumn) ? insertedColumn : insertedColumn == null ? [] : [insertedColumn];
     if (saved.length === defaults.length-additions.length) {
+      if (movedColumn) {
+        const [from,to] = movedColumn;
+        saved.splice(to,0,...saved.splice(from,1));
+      }
       additions.forEach(index=>saved.splice(index,0,defaults[index]));
     }
   }
@@ -870,9 +875,9 @@ function makeColumnsResizable(id,defaults,insertedColumn) {
   });
   redraw();
 }
-makeColumnsResizable('actual-table',[58,135,94,94,94,94,208,168,84,86,103,143,156,140],7);
-makeColumnsResizable('plan-table',[58,135,122,126,110,108,168,105,90,100,100,95,105,110,125,155],[4,6]);
-makeColumnsResizable('alternative-table',[58,135,105,112,110,208,105,168,105,92,102,120,95,105,110,125,155,90],7);
+makeColumnsResizable('actual-table',[58,135,94,94,86,94,94,208,128,220,84,103,143,156,140],9,[9,4]);
+makeColumnsResizable('plan-table',[58,135,122,126,110,110,108,128,220,105,90,100,100,95,105,125,155],8,[13,4]);
+makeColumnsResizable('alternative-table',[58,135,105,112,110,110,208,105,128,220,105,92,102,120,95,105,125,155,90],9,[14,4]);
 const ballastKey = 'portimao-248-ballast-v1';
 const ballastWeights = new Map();
 const ballastMargin = byId('ballast-margin');
@@ -1538,7 +1543,7 @@ function renderActualStrategy() {
         saveActualEdits();
         renderActualStrategy();
       };
-      row(body,[index + 1,'Hidden timing stint',...Array(11).fill('—'),restore]);
+      row(body,[index + 1,'Hidden timing stint',...Array(12).fill('—'),restore]);
       continue;
     }
     const projected = values.start == null;
@@ -1563,9 +1568,9 @@ function renderActualStrategy() {
     const baseline = reference[baselineIndex]?.seconds;
     const candidateDrive = drive ?? proposedDrive;
     const countsTowardsPlan = !recorded || countsMandatory(outcome);
-    const delta = countsTowardsPlan
-      ? deltaMargin(baseline,Number.isFinite(candidateDrive) ? partialDrive+candidateDrive : null,
-        driveCarry,!actual,actual && !entered) : '—';
+    const deltas = countsTowardsPlan
+      ? deltaMargins(baseline,Number.isFinite(candidateDrive) ? partialDrive+candidateDrive : null,
+        driveCarry,!actual,actual && !entered) : ['—','—'];
     if (Number.isFinite(candidateDrive)) {
       if (countsTowardsPlan && Number.isFinite(baseline)) {
         driveCarry += baseline-partialDrive-candidateDrive;
@@ -1646,8 +1651,7 @@ function renderActualStrategy() {
       };
       state.append(remove);
     }
-    row(body,[index + 1,...controls,shownDrive,margin,delta,shownLaps,
-      pit,
+    row(body,[index + 1,...controls.slice(0,3),pit,controls[3],shownDrive,margin,...deltas,shownLaps,
       added,tankField,actualNotes(id,corrected.notes),state]);
     if (recorded) body.lastElementChild.className = 'actual-recorded'+(stopClass ? ' plan-'+stopClass+'-stop' : '');
   }
@@ -1796,8 +1800,7 @@ function renderAlternatePlan() {
   const remaining = {short:Number(config.shortCount),long:Number(config.longCount)};
   stints.forEach((stint,index) => {
     const baselineDrive = baseline[index]?.seconds;
-    const delta = deltaMargin(baselineDrive,stint.seconds,carry,false,false);
-    delta.title += ' The Original theoretical plan is the baseline.';
+    const deltas = deltaMargins(baselineDrive,stint.seconds,carry,false,false);
     if (Number.isFinite(baselineDrive)) carry += baselineDrive-stint.seconds;
     const kind = stint.stop?.kind;
     const suffix = kind && remaining[kind] > 0 ? remainingStopPlan(stints,index,remaining,kind) : [];
@@ -1825,9 +1828,9 @@ function renderAlternatePlan() {
       saveAlternate();
       render();
     };
-    row(body,[index+1,driver,alternateTimeControl(stint,index,'start','start'),alternateTimeControl(stint,index,'finish','pit-in or finish'),
+    row(body,[index+1,driver,alternateTimeControl(stint,index,'start','start'),alternateTimeControl(stint,index,'finish','pit-in or finish'),plannedPitTime(stint.stop),
       stint.stop ? alternateTimeControl(stint,index,'exit','alternative pit exit') : '—',margin,
-      alternateTimeControl(stint,index,'drive','alternative drive time'),delta,expectedLaps(stint.seconds),
+      alternateTimeControl(stint,index,'drive','alternative drive time'),...deltas,expectedLaps(stint.seconds),
       fuelLeftControl(stint,index,true),...controls(stint.stop,index,updateAlternateStop,true),
       ballastCell(stint,stints[index-1],index),remove]);
     if (stint.stop) body.lastElementChild.className = 'plan-'+stint.stop.kind+'-stop';
