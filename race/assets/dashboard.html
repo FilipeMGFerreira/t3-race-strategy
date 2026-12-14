@@ -32,6 +32,10 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .live-standings h2{font-size:1.55rem}.live-standings td{padding-block:11px}
 .live-track-group{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.tracker-frame{display:block;width:100%;height:325px;background:var(--base);border:1px solid var(--line);border-radius:8px}
 .tracker-config{margin-top:10px}.tracker-config input{margin-top:8px}
+.lap-chart-wrap{position:relative}
+.lap-average-tooltip{position:absolute;pointer-events:none;z-index:2;padding:4px 8px;background:#071a23;color:#f4fbfc;border:1px solid #81e7ef;border-radius:4px;white-space:nowrap;font-size:.85rem}
+#pace-chart{display:block;width:100%;height:220px}
+.pace-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
 .live-performance section{padding:14px}.live-performance #live-chart{height:175px}.live-performance .big-time{font-size:2rem}
 @media(max-width:980px){.strategy-comparison,.live-track-group{grid-template-columns:minmax(0,1fr);gap:0}}
 @media print{.strategy-comparison{display:block}}
@@ -1893,7 +1897,7 @@ render();
 <label>Y max (mm:ss)<input name="yMax" type="text" placeholder="Auto"></label></div>
 <button type="submit">Apply axes</button><button type="button" id="lap-chart-reset">Reset axes</button>
 <small id="lap-chart-error" class="warning" role="status"></small>
-</form><canvas id="live-chart" role="img" aria-label="Lap times and stint averages"></canvas><div id="chart-key"></div><details><summary>Lap data</summary><div class="tables lap-scroll"><table><thead><tr><th>Lap</th><th>Race elapsed</th><th>Driver</th><th>Lap time</th><th>Condition</th></tr></thead><tbody id="live-laps"></tbody></table></div></details></section>
+</form><div class="lap-chart-wrap"><canvas id="live-chart" role="img" aria-label="Lap times and stint averages"></canvas><span id="lap-average-tooltip" class="lap-average-tooltip" role="tooltip" hidden></span></div><div id="chart-key"></div><details><summary>Lap data</summary><div class="tables lap-scroll"><table><thead><tr><th>Lap</th><th>Race elapsed</th><th>Driver</th><th>Lap time</th><th>Condition</th></tr></thead><tbody id="live-laps"></tbody></table></div></details></section>
 <section data-panel="fastest-lap" data-span="4"><h2>Fastest lap · last completed block</h2>
 <div class="standings-views" id="fastest-views" role="group" aria-label="Fastest lap category"></div>
 <p class="live-caption" id="live-block"></p>
@@ -1905,10 +1909,14 @@ render();
 </section>
 </div>
 <section data-panel="pace-analysis" data-span="12" class="has-section-info">
-<details class="section-info"><summary aria-label="About Pace vs target" title="About Pace vs target">i</summary><div class="section-info-body"><p>Recorded lap time minus the clean lap pace from Info. Negative values are gains. The running gap resets at pit exit. Pit laps are excluded, and SC and FCY laps are included and labelled.</p></div></details>
+<details class="section-info"><summary aria-label="About Pace vs target" title="About Pace vs target">i</summary><div class="section-info-body"><p>Recorded lap time minus the clean lap pace from Info. Negative values are gains. The running gap resets at pit exit. Pit laps and laps above the optional maximum lap time are excluded. Amber points mark laps skipped by the cutoff. SC and FCY laps are labelled.</p></div></details>
 <h2>Car <span data-team-car>#248</span> pace vs target</h2>
-<div class="strategy-data-header"><label>Stint<select id="pace-stint"><option value="">Current or latest stint</option></select></label><p id="pace-summary" role="status"></p></div>
-<div class="tables lap-scroll"><table><thead><tr><th>Race lap</th><th>Lap time</th><th>Condition</th><th>Gap to target</th><th>Cumulative gap</th></tr></thead><tbody id="pace-laps"></tbody></table></div>
+<div class="strategy-data-header"><div class="pace-filters">
+<label>Stint<select id="pace-stint"><option value="">Current or latest stint</option></select></label>
+<label>Max lap time (mm:ss)<input id="pace-cutoff" type="text" inputmode="decimal" placeholder="No limit"></label>
+</div><p id="pace-summary" role="status"></p></div>
+<canvas id="pace-chart" role="img" aria-label="Cumulative gap versus target by stint lap"></canvas>
+<div class="tables lap-scroll"><table><thead><tr><th>Stint lap</th><th>Race lap</th><th>Lap time</th><th>Condition</th><th>Gap to target</th><th>Cumulative gap</th></tr></thead><tbody id="pace-laps"></tbody></table></div>
 </section>
 <section data-panel="pit-timer" data-span="12" aria-labelledby="pit-timers-heading" class="has-section-info"><details class="section-info"><summary aria-label="About Pit timer" title="About Pit timer">i</summary><div class="section-info-body"><p><small>Rehearsal controls. Standings stay on the demo snapshot.</small></p></div></details>
 <div class="pit-timer-header"><div><h2 id="pit-timers-heading">Car <span data-team-car>#248</span> pit timer</h2><small id="pit-timer-status" role="status">Waiting for pit entry</small></div><div class="pit-exit-estimate"><label>Estimated pit box to exit (s)<input id="pit-exit-estimate" type="number" min="0" step="0.1" inputmode="decimal"></label></div></div>
@@ -2112,8 +2120,84 @@ render();
   }
 
   const pacePicker = get('pace-stint');
+  const paceCutoffInput = get('pace-cutoff');
+  const paceCutoffKey = 't3-pace-cutoff-v1';
+  let paceCutoff = Infinity;
+  try {
+    const saved = window.t3Storage.getItem(paceCutoffKey);
+    const parsed = lapBoundSeconds(saved ?? '');
+    if (Number.isFinite(parsed) && parsed > 0) {
+      paceCutoff = parsed;
+      paceCutoffInput.value = saved;
+    }
+  } catch {}
   let paceSignature = '';
+  let pacePoints = [];
   pacePicker.onchange = () => paintPaceAnalysis();
+  paceCutoffInput.oninput = () => paceCutoffInput.setCustomValidity('');
+  paceCutoffInput.onchange = () => {
+    const raw = paceCutoffInput.value.trim();
+    const cutoff = raw ? lapBoundSeconds(raw) : Infinity;
+    if (Number.isNaN(cutoff) || cutoff <= 0) {
+      paceCutoffInput.setCustomValidity('Enter a positive lap time as mm:ss, such as 02:45.');
+      paceCutoffInput.reportValidity();
+      return;
+    }
+    paceCutoff = cutoff;
+    try { window.t3Storage.setItem(paceCutoffKey,raw); } catch {}
+    paintPaceAnalysis();
+  };
+  function paceGapLabel(gap) {
+    return (gap < 0 ? '−' : '+')+Math.abs(gap).toFixed(3)+'s';
+  }
+  function drawPaceChart() {
+    const canvas = get('pace-chart');
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width || !height) return;
+    const scale = window.devicePixelRatio || 1;
+    canvas.width = width*scale;
+    canvas.height = height*scale;
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale,scale);
+    ctx.font = '12px system-ui';
+    const left = 64, right = width-14, top = 14, bottom = height-40;
+    const values = pacePoints.map(point=>point.gap);
+    let min = Math.min(0,...values), max = Math.max(0,...values);
+    if (min === max) { min = -1; max = 1; }
+    const lastLap = Math.max(1,pacePoints.length);
+    const x = lap => left+lap/lastLap*(right-left);
+    const y = gap => bottom-(gap-min)/(max-min)*(bottom-top);
+    ctx.fillStyle = '#b7cdd5';
+    for (let tick=0;tick<=4;tick++) {
+      const gap = min+(max-min)*tick/4;
+      ctx.strokeStyle = '#2c4e5e';
+      ctx.beginPath();ctx.moveTo(left,y(gap));ctx.lineTo(right,y(gap));ctx.stroke();
+      ctx.fillText(gap.toFixed(1)+'s',4,y(gap)+4);
+    }
+    ctx.strokeStyle = '#819ba5';
+    ctx.beginPath();ctx.moveTo(left,y(0));ctx.lineTo(right,y(0));ctx.stroke();
+    ctx.textAlign = 'center';
+    for (const lap of new Set(Array.from({length:5},(_,i)=>Math.round(i*lastLap/4)))) {
+      ctx.fillText(String(lap),x(lap),bottom+16);
+    }
+    ctx.fillText('Lap in stint',(left+right)/2,height-6);
+    if (!pacePoints.length) {
+      ctx.fillText('Waiting for timed laps',(left+right)/2,(top+bottom)/2);
+      return;
+    }
+    ctx.strokeStyle = '#57d8e6';
+    ctx.lineWidth = 2;
+    ctx.beginPath();ctx.moveTo(x(0),y(0));
+    pacePoints.forEach(({gap},index)=>ctx.lineTo(x(index+1),y(gap)));
+    ctx.stroke();
+    for (const [index,point] of pacePoints.entries()) {
+      if (!point.excluded) continue;
+      ctx.fillStyle = '#ffcb98';
+      ctx.beginPath();ctx.arc(x(index+1),y(point.gap),2.5,0,Math.PI*2);ctx.fill();
+    }
+  }
+  new ResizeObserver(drawPaceChart).observe(get('pace-chart'));
+
   function paintPaceAnalysis() {
     const car = cars.find(entry=>entry.no === teamCar);
     const stints = timedStints(car);
@@ -2126,28 +2210,33 @@ render();
     const index = pacePicker.value === '' ? stints.length-1 : Number(pacePicker.value);
     const laps = stints[index]?.laps ?? [];
     const target = Number(config.pace);
-    const signature = JSON.stringify([car?.no,actualTiming?.session,index,target,laps]);
+    const signature = JSON.stringify([car?.no,actualTiming?.session,index,target,paceCutoff,laps]);
     if (signature === paceSignature) return;
     paceSignature = signature;
     const table = get('pace-laps');
     table.replaceChildren();
-    const summary = get('pace-summary');
-    const label = gap => (gap < 0 ? '−' : '+')+Math.abs(gap).toFixed(3)+'s';
     function gapCell(gap) {
       const cell = document.createElement('span');
-      cell.textContent = label(gap);
+      cell.textContent = paceGapLabel(gap);
       cell.className = gap > 0 ? 'delta-positive' : gap < 0 ? 'delta-negative' : '';
       return cell;
     }
-    let cumulative = 0;
-    for (const lap of laps) {
+    let cumulative = 0, excluded = 0;
+    pacePoints = laps.map((lap,index)=>{
       const gap = lap.seconds-target;
-      cumulative += gap;
-      addLiveRow(table,[lap.no,lapLabel(lap.seconds),lap.condition ?? '—',gapCell(gap),gapCell(cumulative)]);
-    }
-    summary.textContent = 'Target '+lapLabel(target)+(laps.length
-      ? ' · Stint '+(index+1)+' · '+laps.length+' timed laps · '+label(cumulative)+' vs target'
+      const filtered = lap.seconds > paceCutoff;
+      if (filtered) excluded++;
+      else cumulative += gap;
+      addLiveRow(table,[index+1,lap.no,lapLabel(lap.seconds),lap.condition ?? '—',
+        filtered ? 'Excluded · over cutoff' : gapCell(gap),gapCell(cumulative)]);
+      return {gap:cumulative,excluded:filtered};
+    });
+    get('pace-summary').textContent = 'Target '+lapLabel(target)+(laps.length
+      ? ' · Stint '+(index+1)+' · '+(laps.length-excluded)+' counted'+(excluded ? ' · '+excluded+' excluded' : '')+
+        ' · '+paceGapLabel(cumulative)+' vs target'
       : ' · Waiting for timed laps in this stint.');
+    get('pace-chart').setAttribute('aria-label','Cumulative gap versus target by stint lap. '+get('pace-summary').textContent);
+    drawPaceChart();
   }
 
   function paintLapChart() {
@@ -2432,8 +2521,34 @@ render();
   for (const id of ['control-filter','control-type','control-order','penalty-car','penalty-type','penalty-order','penalty-min']) {
     get(id).onchange = paintControl;
   }
+  const lapCanvas = get('live-chart');
+  const averageTooltip = get('lap-average-tooltip');
+  let averageLines = [], lapPointer = null;
+  function showAverageTooltip() {
+    const rect = lapCanvas.getBoundingClientRect();
+    const px = lapPointer ? lapPointer.x-rect.left : -1;
+    const py = lapPointer ? lapPointer.y-rect.top : -1;
+    const line = averageLines.find(item=>px >= item.left && px <= item.right && Math.abs(py-item.y) <= 6);
+    averageTooltip.hidden = !line;
+    if (!line) return;
+    averageTooltip.textContent = 'Stint '+line.stint+' average · '+lapLabel(line.average);
+    averageTooltip.style.left = Math.max(0,Math.min(px+10,rect.width-averageTooltip.offsetWidth))+'px';
+    averageTooltip.style.top = Math.max(0,line.y-averageTooltip.offsetHeight-8)+'px';
+  }
+  lapCanvas.addEventListener('pointermove',event=>{
+    lapPointer = {x:event.clientX,y:event.clientY};
+    showAverageTooltip();
+  });
+  lapCanvas.addEventListener('pointerleave',()=>{
+    lapPointer = null;
+    showAverageTooltip();
+  });
+  new ResizeObserver(drawChart).observe(lapCanvas);
+
   function drawChart() {
-    const canvas = get('live-chart'), width = canvas.clientWidth, height = canvas.clientHeight;
+    const canvas = lapCanvas, width = canvas.clientWidth, height = canvas.clientHeight;
+    averageLines = [];
+    averageTooltip.hidden = true;
     if (!width) return;
     const scale = window.devicePixelRatio || 1;
     canvas.width = width * scale;
@@ -2478,11 +2593,16 @@ render();
     }
     ctx.setLineDash([2,4]);
     ctx.strokeStyle = '#f4fbfc';
-    for (const {start,end,laps} of timedStints(car)) {
+    for (const [index,{start,end,laps}] of timedStints(car).entries()) {
       if (!laps.length) continue;
       const average = laps.reduce((sum,lap)=>sum+lap.seconds,0)/laps.length;
+      const lineY = y(average);
+      const lineLeft = Math.max(left,x(start)), lineRight = Math.min(right,x(end));
+      if (lineY >= top && lineY <= bottom && lineLeft < lineRight) {
+        averageLines.push({left:lineLeft,right:lineRight,y:lineY,stint:index+1,average});
+      }
       ctx.beginPath();
-      ctx.moveTo(x(start),y(average));
+      ctx.moveTo(x(start),lineY);
       ctx.lineTo(x(end),y(average));
       ctx.stroke();
     }
@@ -2492,6 +2612,7 @@ render();
       ctx.beginPath();ctx.arc(x(lap.time),y(lap.seconds),3,0,Math.PI*2);ctx.fill();
     }
     ctx.restore();
+    showAverageTooltip();
   }
   let raceClasses = [...new Set(cars.map(car => car.category).filter(Boolean))].sort();
   let fastestClass = null;
@@ -2748,6 +2869,10 @@ render();
     const strategy = ownDriveTotals?.livePitWindow;
     const window = strategy?.window;
     const until = window ? Math.max(0,window.earliest-elapsed) : null;
+    const toClose = window ? Math.max(0,window.latest-elapsed) : 0;
+    const closeSeconds = Math.ceil(toClose);
+    const closingTime = Math.floor(closeSeconds/60)+' min '+closeSeconds%60+' s';
+    const closeLaps = Math.floor(toClose/Number(config.pace));
     const lastDelta = ownDriveTotals?.completedDelta;
     const summary = get('live-summary');
     summary.replaceChildren();
@@ -2765,8 +2890,10 @@ render();
       ['Current driver',liveMode ? ours?.driver ?? '—' : driverName(1)],
       ['Pit window opens in',!ours ? '—' : strategy?.inPit ? 'In pits' : !window ? '—'
         : elapsed > window.latest ? 'Closed' : until === 0 ? 'Open now' : clock(Math.ceil(until)),
-        ours && window && !strategy.inPit && elapsed <= window.latest
-          ? '≈ '+Math.ceil(until/Number(config.pace))+' laps · closes '+clock(window.latest)+' elapsed'
+        ours && window && !strategy.inPit
+          ? elapsed > window.latest ? 'Closed at '+clock(window.latest)+' elapsed'
+            : '≈ '+Math.ceil(until/Number(config.pace))+' laps to open · closes '+clock(window.latest)+
+              ' elapsed (in '+closingTime+' / '+closeLaps+' whole '+(closeLaps === 1 ? 'lap' : 'laps')+')'
           : ours && strategy?.kind && !strategy.inPit && !window ? 'No feasible window' : ''],
       ['Cumulative delta · last stint',ours && lastDelta ? (lastDelta.value < 0 ? '−' : '+')+clock(Math.abs(lastDelta.value)) : '—',
         ours && lastDelta ? 'Stint '+lastDelta.stint+' · '+lastDelta.advice : '',
