@@ -166,7 +166,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 <h2 id="actual-heading">Actual race strategy · <span data-team-car>#248</span></h2>
 <p id="actual-source" role="status">Waiting for timing data.</p>
 
-<div class="tables"><table id="actual-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Stint start</th><th>Pit entry</th><th>Pit exit</th><th>Stint time</th><th>Laps done</th><th>Pit time</th><th>Fuel added (L)</th><th>Tank at pit-in / now (L)</th><th>Notes</th><th>Corrections</th></tr></thead><tbody id="actual-stints"></tbody></table></div>
+<div class="tables"><table id="actual-table" class="adjustable-columns"><thead><tr><th>Stint</th><th>Driver</th><th>Stint start</th><th>Pit entry</th><th>Pit exit</th><th>Stint time</th><th>Pit-in margin</th><th>Laps done</th><th>Pit time</th><th>Fuel added (L)</th><th>Tank at pit-in / now (L)</th><th>Notes</th><th>Corrections</th></tr></thead><tbody id="actual-stints"></tbody></table></div>
 <button id="actual-add" type="button">Add stint</button>
 <small id="actual-save" role="status"></small>
 </section>
@@ -241,7 +241,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 <label>Fuel at stint start (L, after refill)<input name="fuel" type="number" step=".1" min=".1" max="35" required></label>
 <label>Fuel use (L/hour on track)<input name="burnHour" type="number" step=".1" min=".1" max="100" required></label>
 <label>Planning reserve (L)<input name="reserve" type="number" step=".1" min="0" max="35" required></label>
-<label>Refuelling (sec)<input name="refuel" type="number" min="0" max="3600" required></label>
+<label>Refuel rate (L/min)<input name="refuelRate" type="number" min=".1" max="1000" step=".1" required></label>
 <label>Driver change (sec)<input name="swap" type="number" min="0" max="3600" required></label>
 <label>Tyre change (sec)<input name="tyres" type="number" min="0" max="3600" required></label>
 <label>Brake pad change (sec)<input name="brakes" type="number" min="0" max="3600" required></label>
@@ -275,7 +275,7 @@ byId('team-number-form').onsubmit = event => {
 };
 const defaults = {start:'2026-12-19T16:00',hours:'24',max:'95',shortCount:'10',longCount:'5',short:'120',long:'360',
   drivers:'Driver 1, Driver 2, Driver 3, Driver 4, Driver 5',mode:'even',pace:'145',fuel:'35',burnHour:'14',
-  reserve:'4',refuel:'60',swap:'25',tyres:'70',brakes:'210',transit:'30'};
+  reserve:'4',refuelRate:'20',swap:'25',tyres:'70',brakes:'210',transit:'30'};
 const raceDuration = settings => Math.round((Number(settings.hours) || 24)*3600);
 const shortMinimum = 120;
 const longMinimum = 360;
@@ -318,25 +318,45 @@ function allocate(config, count, budget) {
     return {driver,seconds};
   });
 }
-function stopBudget(config,stop) {
-  const work = +config.refuel + +config.swap + (stop.tyres ? +config.tyres : 0) + (stop.brakes ? +config.brakes : 0) + stop.extra;
+function stopBudget(config,stop,litres) {
+  const refuelSeconds = Math.ceil(litres / Number(config.refuelRate) * 60 - 1e-8);
+  const work = refuelSeconds + +config.swap + (stop.tyres ? +config.tyres : 0) +
+    (stop.brakes ? +config.brakes : 0) + (Number(stop.extra) || 0);
   const minimum = +config[stop.kind];
   const required = work + +config.transit;
-  return {...stop,total:Math.max(minimum,required),spare:minimum-required};
+  return {...stop,litres,refuelSeconds,total:Math.max(minimum,required),spare:minimum-required};
+}
+function fuelUsed(config,seconds) {
+  return Math.max(0,seconds) * Number(config.burnHour) / 3600;
 }
 function expectedLaps(seconds) {
   return Math.floor(seconds/Number(config.pace));
 }
 function simulate(config, stops) {
-  const pit = stops.map(stop=>stopBudget(config,stop));
-  const pitSeconds = pit.reduce((sum,stop) => sum + stop.total,0);
-  const budget = raceDuration(config) - pitSeconds;
+  function allocateBudget(budget) {
+    const slots = allocate(config,stops.length + 1,budget);
+    const pit = stops.map((stop,index)=>stopBudget(config,stop,
+      Math.min(Number(config.fuel),fuelUsed(config,slots[index].seconds))));
+    return {slots,pit,pitSeconds:pit.reduce((sum,stop)=>sum+stop.total,0)};
+  }
+  const duration = raceDuration(config);
+  let lower = 0, upper = duration;
+  while (lower < upper) {
+    const mid = Math.ceil((lower+upper)/2);
+    if (mid + allocateBudget(mid).pitSeconds <= duration) lower = mid;
+    else upper = mid - 1;
+  }
+  const {slots,pit,pitSeconds} = allocateBudget(lower);
+  const budget = duration - pitSeconds;
+  // A rounded refill may consume the next second. Give any leftover to the
+  // finish stint, where it does not change a planned refill.
+  slots.at(-1).seconds += budget-lower;
   const counts = {short:pit.filter(stop => stop.kind === 'short').length,long:pit.filter(stop => stop.kind === 'long').length};
   const totals = new Map(driversOf(config).map(driver => [driver,{count:0,drive:0,last:null,rest:Infinity}]));
   const stints = [];
   if (budget <= 0) return {pitSeconds,budget,counts,totals,stints};
   let elapsed = 0;
-  for (const [index,slot] of allocate(config,pit.length + 1,budget).entries()) {
+  for (const [index,slot] of slots.entries()) {
     const {driver,seconds} = slot;
     const finish = elapsed + seconds;
     const stop = pit[index];
@@ -365,8 +385,8 @@ try {
   const saved = JSON.parse(window.t3Storage.getItem(key));
   if (saved?.config && Array.isArray(saved.stops) && driversOf(saved.config).length) {
     config = {...defaults,...saved.config};
-    if (saved.config.burnHour === undefined && saved.config.refuel === '65') config.refuel = defaults.refuel;
-    stops = saved.stops.map(stop => stop.kind === 'short' ? {...stop,tyres:false,brakes:false} : stop);
+    if (!Number.isFinite(+config.refuelRate) || +config.refuelRate <= 0) config.refuelRate = defaults.refuelRate;
+    stops = saved.stops;
   }
 } catch {
   byId('status').textContent = 'Saved plan could not be read. Showing the example.';
@@ -385,10 +405,6 @@ function stamp(seconds) {
 }
 function updateStop(index, name, value) {
   stops[index][name] = value;
-  if (name === 'kind' && value === 'short') {
-    stops[index].tyres = false;
-    stops[index].brakes = false;
-  }
   save();
   render();
 }
@@ -426,7 +442,7 @@ function controls(stop,index,update=updateStop,allowNoStop=false) {
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = stop[name];
-    checkbox.disabled = stop.kind === 'short';
+    checkbox.setAttribute('aria-label',text+' for stop '+(index+1));
     checkbox.onchange = () => update(index,name,checkbox.checked);
     label.append(checkbox,text);
     services.append(label);
@@ -442,7 +458,13 @@ function controls(stop,index,update=updateStop,allowNoStop=false) {
     update(index,'extra',+extra.value);
   };
   const spare = stop.spare < 0 ? Math.abs(stop.spare) + 's over' : stop.spare + 's spare';
-  return [type,services,extra,clock(stop.total),spare];
+  const pitTime = document.createElement('span');
+  pitTime.textContent = clock(stop.total);
+  const refill = document.createElement('small');
+  refill.textContent = stop.litres.toFixed(1)+' L · '+stop.refuelSeconds+'s fuel';
+  pitTime.className = 'plan-time';
+  pitTime.append(refill);
+  return [type,services,extra,pitTime,spare];
 }
 function render() {
   const result = simulate(config,stops);
@@ -667,7 +689,7 @@ function makeColumnsResizable(id,defaults,insertedColumn) {
   });
   redraw();
 }
-makeColumnsResizable('actual-table',[58,135,94,94,94,94,84,86,103,143,156,140]);
+makeColumnsResizable('actual-table',[58,135,94,94,94,94,208,84,86,103,143,156,140],6);
 makeColumnsResizable('plan-table',[58,135,122,126,108,105,90,100,100,95,94,125,155],5);
 makeColumnsResizable('alternative-table',[58,135,105,112,105,105,92,102,120,95,94,125,155,90],5);
 const ballastKey = 'portimao-248-ballast-v1';
@@ -963,6 +985,89 @@ function renderDriveComparison() {
   }
   comparisonRow(pit,'Pit lane',data.plannedPit,data.actualPit,Math.max(1,data.plannedPit ?? 0,data.actualPit));
 }
+function remainingStopPlan(plan,index,owed,kind) {
+  const counts = {...owed};
+  const stops = [];
+  if (kind && counts[kind] > 0) {
+    const candidate = plan[index]?.stop;
+    stops.push(candidate?.kind === kind ? candidate : {kind});
+    counts[kind]--;
+  }
+  for (const stint of plan.slice(index)) {
+    if (stint.stop && counts[stint.stop.kind] > 0) {
+      stops.push(stint.stop);
+      counts[stint.stop.kind]--;
+    }
+  }
+  for (const kind of ['short','long']) {
+    while (counts[kind]-- > 0) stops.push({kind});
+  }
+  return stops;
+}
+
+function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds) {
+  const duration = raceDuration(settings);
+  const targetFuel = Number(settings.fuel);
+  const reserve = Number(settings.reserve);
+  const fullStint = Math.min(Number(settings.max)*60,(targetFuel-reserve)*3600/Number(settings.burnHour));
+  if (!stops.length || maximumDrive < 0 || fullStint < 0) return null;
+  const [next,...later] = stops;
+  const stopTime = drive => recordedSeconds ?? stopBudget(settings,next,Math.max(0,targetFuel-fuelAt(drive))).total;
+  const minimumAfter = later.reduce((sum,stop)=>sum+stopBudget(settings,stop,0).total,0);
+  const maximumAfter = later.reduce((sum,stop)=>
+    sum+fullStint+stopBudget(settings,stop,fuelUsed(settings,fullStint)).total,fullStint);
+  const total = drive => start+drive+stopTime(drive);
+  const firstPossible = Math.ceil(start);
+  const lastPossible = Math.floor(start+maximumDrive);
+  if (firstPossible > lastPossible || total(firstPossible-start)+minimumAfter > duration ||
+      total(lastPossible-start)+maximumAfter < duration) return null;
+  let low = firstPossible, high = lastPossible;
+  while (low < high) {
+    const middle = Math.floor((low+high)/2);
+    if (total(middle-start)+maximumAfter >= duration) high = middle;
+    else low = middle+1;
+  }
+  const earliest = low;
+  high = lastPossible;
+  if (total(earliest-start)+minimumAfter > duration) return null;
+  while (low < high) {
+    const middle = Math.ceil((low+high)/2);
+    if (total(middle-start)+minimumAfter <= duration) low = middle;
+    else high = middle-1;
+  }
+  return {earliest,latest:low};
+}
+
+function pitMarginCell(window,reference,projected,actualEntry,elapsed,stopKind,owed) {
+  const cell = document.createElement('span');
+  cell.className = 'plan-time';
+  if (!window) {
+    cell.textContent = stopKind ? 'No feasible window' : '—';
+    if (stopKind) cell.classList.add('warning');
+    return cell;
+  }
+  const {earliest,latest} = window;
+  const delta = value => (value < 0 ? '−' : '+')+clock(Math.abs(value));
+  cell.textContent = Number.isFinite(reference)
+    ? delta(earliest-reference)+' / '+delta(latest-reference)
+    : clock(earliest)+'–'+clock(latest);
+  const detail = document.createElement('small');
+  detail.textContent = clock(earliest)+'–'+clock(latest)+' elapsed';
+  cell.append(detail);
+  const status = document.createElement('small');
+  const at = actualEntry ?? elapsed;
+  if (projected) status.textContent = 'Projected · '+stopKind+' stop';
+  else if (at < earliest) status.textContent = clock(earliest-at)+(actualEntry == null ? ' until window' : ' too early');
+  else if (at > latest) status.textContent = clock(at-latest)+(actualEntry == null ? ' past window' : ' too late');
+  else status.textContent = actualEntry == null ? 'Pit window open · '+stopKind : 'Within window';
+  if (!projected && (at < earliest || at > latest)) status.className = 'warning';
+  else if (!projected) status.className = 'good';
+  cell.title = 'Earliest / latest pit entry relative to the active plan. '+owed.short+
+    ' short and '+owed.long+' long stops remaining at the start of this row.';
+  cell.append(status);
+  return cell;
+}
+
 function renderActualStrategy() {
   if (!actualTiming) return;
   const body = byId('actual-stints');
@@ -984,11 +1089,12 @@ function renderActualStrategy() {
   }
   const burnPerLap = Number(config.burnHour) * Number(config.pace) / 3600;
   byId('actual-fuel-note').textContent = 'Predicted burn: ' + burnPerLap.toFixed(3) +
-    ' L/lap from planner pace and hourly burn. Each stint starts at the planned load unless the previous tank reading and actual refill are available. Clear a fuel field to restore its estimate or feed value.';
+    ' L/lap from planner pace and hourly burn. Each stint starts at the planned load unless the previous tank reading and actual refill are available. Clear a fuel field to restore its estimate or feed value. Pit-in margin shows the earliest / latest elapsed time versus the active plan, using the remaining stop mix, estimated service, fuel reserve and stint cap. Future stints may need to change. Check driver rotation and other race rules before acting.';
   const driveTotals = new Map();
   const timeline = [], pitHistory = [];
   let actualPit = 0;
   let previousExit, previousRefilledTank;
+  const owed = {short:Number(config.shortCount),long:Number(config.longCount)};
   for (let index = 0; index < length; index++) {
     const stint = observed[index];
     const planned = plan[index];
@@ -1046,9 +1152,30 @@ function renderActualStrategy() {
         saveActualEdits();
         renderActualStrategy();
       };
-      row(body,[index + 1,'Hidden timing stint',...Array(9).fill('—'),restore]);
+      row(body,[index + 1,'Hidden timing stint',...Array(10).fill('—'),restore]);
       continue;
     }
+    const projected = values.start == null;
+    const windowStart = values.start ?? planned?.start;
+    const entered = Number.isFinite(values.entry);
+    const kind = stopClass && owed[stopClass] > 0 ? stopClass
+      : planned?.stop && owed[planned.stop.kind] > 0 ? planned.stop.kind
+      : owed.short > 0 ? 'short' : owed.long > 0 ? 'long' : '';
+    const candidate = kind && windowStart != null
+      ? remainingStopPlan(plan,index,owed,kind) : [];
+    const tankReference = !projected && Number.isFinite(tank) && Number.isFinite(driveEnd)
+      ? driveEnd-windowStart : 0;
+    const anchorTank = !projected && Number.isFinite(tank) && Number.isFinite(driveEnd) ? tank : startingTank;
+    const fuelAt = seconds => anchorTank-fuelUsed(config,1)*(seconds-tankReference);
+    const driveCap = Math.min(Number(config.max)*60,
+      tankReference+(anchorTank-Number(config.reserve))/fuelUsed(config,1));
+    const window = candidate.length
+      ? pitInWindow(config,windowStart,fuelAt,driveCap,candidate,actualPitSeconds) : null;
+    const margin = !actual && !planned?.stop ? '—' :
+      pitMarginCell(window,planned?.stop ? planned.finish : null,projected,entered ? values.entry : null,
+        actualTiming.elapsed,windowStart != null ? kind : '',owed);
+    if (recorded && stopClass && owed[stopClass] > 0) owed[stopClass]--;
+    else if (!recorded && planned?.stop && kind) owed[kind]--;
     if (actual && drive != null) {
       const driver = values.driver || 'Driver unknown';
       addDriveStint(driveTotals,driver,index,drive);
@@ -1103,7 +1230,7 @@ function renderActualStrategy() {
       };
       state.append(remove);
     }
-    row(body,[index + 1,...controls,shownDrive,shownLaps,
+    row(body,[index + 1,...controls,shownDrive,margin,shownLaps,
       pit === '—' && planned?.stop && !manual ? timeCell(clock(planned.stop.total),true) : pit,
       added,tankField,actualNotes(id,corrected.notes),state]);
     if (recorded) body.lastElementChild.className = 'actual-recorded'+(stopClass ? ' plan-'+stopClass+'-stop' : '');
@@ -1144,8 +1271,9 @@ function calculateAlternateStint(stint) {
   if (stint.stop) {
     const {kind,extra,service} = stint.stop;
     stop = stopBudget(config,{kind,extra:Number(extra) || 0,
-      tyres:kind==='long' && Boolean(stint.stop.tyres || /tyres/i.test(service ?? '')),
-      brakes:kind==='long' && Boolean(stint.stop.brakes || /brake/i.test(service ?? ''))});
+      tyres:Boolean(stint.stop.tyres ?? /tyres/i.test(service ?? '')),
+      brakes:Boolean(stint.stop.brakes ?? /brake/i.test(service ?? ''))},
+      Math.min(Number(config.fuel),fuelUsed(config,seconds)));
   }
   return {...stint,seconds,fuel,stop,long:seconds > config.max*60,low:fuel < config.reserve-1e-8};
 }
@@ -1186,10 +1314,6 @@ function updateAlternateStop(index,name,value) {
   if (name === 'kind' && !value) stint.stop = null;
   else {
     stint.stop = {...(calculateAlternateStint(stint).stop ?? {tyres:false,brakes:false,extra:0}),[name]:value};
-    if (stint.stop.kind === 'short') {
-      stint.stop.tyres = false;
-      stint.stop.brakes = false;
-    }
   }
   saveAlternate();
   render();
