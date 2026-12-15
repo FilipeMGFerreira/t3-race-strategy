@@ -142,12 +142,15 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 .actual-recorded.plan-short-stop{background:#245d79}.actual-recorded.plan-long-stop{background:#16334f}
 .actual-recorded:is(.plan-short-stop,.plan-long-stop) td:first-child{box-shadow:inset 4px 0 #83d6fb}
 .actual-recorded.plan-long-stop td:first-child{box-shadow:inset 4px 0 #386da5}
-.refuel-chart{display:grid;grid-template-columns:6rem minmax(0,1fr) 8rem;align-items:center;gap:.45rem}
-.refuel-track{background:var(--base);height:1rem}.refuel-bar{display:block;background:var(--accent);height:100%}
+.refuel-chart{display:block;width:100%;height:220px}.refuel-chart[hidden]{display:none}
 .race-strategy-timeline{display:grid;grid-template-columns:12rem minmax(32rem,1fr);align-items:center;gap:.5rem;min-width:45rem}
 .race-strategy-timeline>.stint-timeline-axis{grid-column:2}.race-strategy-track-state{background:#244534}
 .race-strategy-timeline .stint-timeline-bar{white-space:nowrap;overflow:hidden;text-overflow:clip;font-size:.75rem;text-align:center;line-height:1.28rem}
 .race-neutral-period{background:#865624;color:#fff4d8}.race-stint-odd{background:#285b72}.race-stint-even{background:#246052}
+.race-stint-track{height:2.7rem}
+.race-stint-track .stint-timeline-bar{bottom:auto;height:1.28rem}
+.race-stint-track .race-strategy-pit{top:1.5rem;height:.3rem;min-width:3px;background:#ffbc67}
+.race-strategy-pit-label{position:absolute;top:1.85rem;transform:translateX(-50%);white-space:nowrap;color:#ffd39c;font-size:.7rem;line-height:1rem}
 .race-strategy-own{outline:1px solid var(--accent)}
 .race-strategy-penalty{position:absolute;top:2px;z-index:1;transform:translateX(-50%);background:#752d36;color:#fff;border-radius:4px;padding:0 .25rem;font-weight:700}
 .stint-drag-handle{cursor:grab;display:inline-block;padding:.35rem}
@@ -293,7 +296,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 </section>
 <section data-panel="actual-refuel-rate" data-span="12">
 <h2>Actual refuel rate</h2><p id="refuel-chart-empty">Enter fuel added and refuel time in Actual Strategy for a completed stop.</p>
-<div id="refuel-chart" class="refuel-chart" aria-label="Measured refuel rate in litres per minute"></div>
+<p id="refuel-average" role="status"></p><canvas id="refuel-chart" class="refuel-chart" role="img" aria-label="Refuel rate by pit stop"></canvas>
 </section>
 </div>
 <script>
@@ -801,7 +804,7 @@ byId('actual-add').onclick = () => {
   actualRowEdits(String(index)).manualStint = true;
   saveActualEdits();
   renderActualStrategy();
-  const driver = byId('actual-stints').rows[index-1]?.cells[1]?.querySelector('input');
+  const driver = byId('actual-stints').querySelector('[data-stint-id="'+(index-1)+'"] td:nth-child(2) input');
   driver?.focus();
 };
 function stopEligibility(entry,exit,drive,penalty=false) {
@@ -1145,14 +1148,14 @@ function comparisonRow(body,name,planned,actual,scale,lastStint) {
 const timelineCompare = byId('timeline-compare');
 let timelineOptions = '';
 timelineCompare.onchange = renderActualTimeline;
-function timelineAxis(panel,length) {
+function timelineAxis(panel,length,start=0) {
   const axis = document.createElement('div');
   axis.className = 'stint-timeline-axis';
   for (let index=0; index<=6; index++) {
     const tick = document.createElement('small');
     tick.className = 'stint-timeline-tick';
     tick.style.left = index/6*100+'%';
-    tick.textContent = Number((length*index/21600).toFixed(2))+'h';
+    tick.textContent = Number(((start+length*index/6)/3600).toFixed(3))+'h';
     axis.append(tick);
   }
   panel.append(document.createElement('span'),axis);
@@ -1262,27 +1265,57 @@ function pitHistoryType(car,visit) {
   cell.append(label);
   return cell;
 }
-function renderRefuelChart() {
-  const chart = byId('refuel-chart');
-  chart.replaceChildren();
-  const rates = (ownDriveTotals?.pitHistory ?? []).filter(visit=>Number.isFinite(visit.exit) &&
-    Number.isFinite(visit.fuelAdded) && visit.refuelTime > 0)
-    .map(visit=>({stint:visit.rowId,rate:visit.fuelAdded*60/visit.refuelTime}));
-  byId('refuel-chart-empty').hidden = rates.length > 0;
-  const max = Math.max(1,...rates.map(item=>item.rate));
-  for (const {stint,rate} of rates) {
-    const label = document.createElement('span');
-    label.textContent = 'Stint '+stint;
-    const bar = document.createElement('span');
-    bar.className = 'refuel-bar';
-    bar.style.width = (rate/max*100)+'%';
-    const track = document.createElement('div');
-    track.className = 'refuel-track';
-    track.append(bar);
-    const value = document.createElement('strong');
-    value.textContent = rate.toFixed(1)+' L/min';
-    chart.append(label,track,value);
+let refuelPoints = [];
+let refuelVisitCount = 0;
+function drawRefuelChart() {
+  const canvas = byId('refuel-chart');
+  const width = canvas.clientWidth, height = canvas.clientHeight;
+  if (!width || !height || !refuelPoints.length) return;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = width*scale;
+  canvas.height = height*scale;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(scale,scale);
+  ctx.font = '12px system-ui';
+  const left = 58, right = width-24, top = 14, bottom = height-42;
+  const max = Math.max(5,Math.ceil(Math.max(...refuelPoints.map(point=>point.rate))/5)*5);
+  const x = visit => left+(visit-.5)/refuelVisitCount*(right-left);
+  const y = rate => bottom-rate/max*(bottom-top);
+  ctx.fillStyle = '#b7cdd5';
+  for (let tick=0;tick<=4;tick++) {
+    const rate = max*tick/4;
+    ctx.strokeStyle = '#2c4e5e';
+    ctx.beginPath();ctx.moveTo(left,y(rate));ctx.lineTo(right,y(rate));ctx.stroke();
+    ctx.fillText(Number(rate.toFixed(1))+' L/min',4,y(rate)+4);
   }
+  ctx.textAlign = 'center';
+  const tickStep = Math.max(1,Math.ceil(refuelVisitCount/12));
+  for (let visit=1;visit<=refuelVisitCount;visit+=tickStep) {
+    ctx.fillText(String(visit),x(visit),bottom+16);
+  }
+  ctx.fillText('Completed pit stop',(left+right)/2,height-6);
+  ctx.fillStyle = '#57d8e6';
+  for (const {visit,rate} of refuelPoints) {
+    ctx.beginPath();ctx.arc(x(visit),y(rate),4,0,Math.PI*2);ctx.fill();
+  }
+}
+new ResizeObserver(drawRefuelChart).observe(byId('refuel-chart'));
+function renderRefuelChart() {
+  const canvas = byId('refuel-chart');
+  const stops = (ownDriveTotals?.pitHistory ?? []).filter(visit=>Number.isFinite(visit.exit))
+    .sort((a,b)=>a.entry-b.entry);
+  refuelVisitCount = stops.length;
+  refuelPoints = stops.flatMap((stop,index)=>Number.isFinite(stop.fuelAdded) && stop.refuelTime > 0
+    ? [{visit:index+1,rate:stop.fuelAdded*60/stop.refuelTime}] : []);
+  canvas.hidden = !refuelPoints.length;
+  byId('refuel-chart-empty').hidden = Boolean(refuelPoints.length);
+  const average = refuelPoints.length
+    ? refuelPoints.reduce((total,point)=>total+point.rate,0)/refuelPoints.length : null;
+  byId('refuel-average').textContent = average == null ? '' :
+    'Average '+average.toFixed(1)+' L/min · '+refuelPoints.length+' measured '+(refuelPoints.length===1 ? 'stop' : 'stops');
+  canvas.setAttribute('aria-label','Refuel rate by pit stop. '+refuelPoints.map(point=>
+    'Stop '+point.visit+' '+point.rate.toFixed(1)+' litres per minute').join('. '));
+  drawRefuelChart();
 }
 function renderPitAnalysis() {
   const options = [...driveCar.options];
@@ -1562,7 +1595,7 @@ function actualProjection(timing,edits,reference) {
   const rows = timing.stints;
   const states = {short:0,long:0,stopsUsed:0,start:0,index:0,startingFuel:Number(config.fuel)};
   const history = new Map();
-  const length = Math.max(rows.length,...Object.keys(edits).map(Number),0);
+  const length = Math.max(rows.length,...Object.keys(edits).filter(id=>/^\d+$/.test(id)).map(Number),0);
   for (let index=0;index<length;index++) {
     const stint = rows[index];
     const correction = edits[index+1] ?? {};
@@ -1600,10 +1633,22 @@ function actualProjection(timing,edits,reference) {
   return {...result,index:states.index,violation:warnings.length>0,message:[result.message,...warnings].join(' ')};
 }
 
+let synchronizedStints = [];
+function moveActualStint(from,to) {
+  const body = byId('actual-stints');
+  const order = Array.from(body.rows,record=>Number(record.dataset.stintId));
+  const source = order.indexOf(from), destination = order.indexOf(to);
+  if (!actualTiming || source < 0 || destination < 0 || source === destination) return;
+  order.splice(destination,0,...order.splice(source,1));
+  (actualEdits[actualTiming.session] ??= {}).rowOrder = order;
+  saveActualEdits();
+  renderActualStrategy();
+}
 function renderActualStrategy() {
   if (!actualTiming) return;
   const body = byId('actual-stints');
   body.replaceChildren();
+  synchronizedStints = [];
   byId('actual-source').textContent = actualTiming.source + ' · ' + clock(actualTiming.elapsed) + ' elapsed';
   const edits = actualEdits[actualTiming.session] ?? {};
   const drivers = driversOf(config);
@@ -1614,7 +1659,7 @@ function renderActualStrategy() {
   proposalStatus.textContent = proposal.message;
   proposalStatus.className = !proposal.rows.length || proposal.violation ? 'warning' : 'good';
   const observed = actualTiming.stints;
-  const manualSlots = Object.keys(edits).filter(id => edits[id].manualStint).map(Number);
+  const manualSlots = Object.keys(edits).filter(id=>/^\d+$/.test(id)).map(Number);
   const length = Math.max(plan.length,observed.length,...manualSlots);
   const fields = ['driver','start','entry','exit'];
   const burnPerLap = Number(config.burnHour) * Number(config.pace) / 3600;
@@ -1706,8 +1751,13 @@ function renderActualStrategy() {
         renderActualStrategy();
       };
       row(body,[index + 1,'Hidden timing stint',...Array(13).fill('—'),restore]);
+      body.lastElementChild.dataset.stintId = index;
       continue;
     }
+    if (actual && !corrected.hiddenStint) synchronizedStints[index] = {
+      start:values.start,entry:values.entry,exit:recorded ? values.exit : null,
+      elapsed:actualTiming.elapsed
+    };
     const projected = values.start == null;
     const windowStart = values.start ?? planned?.start;
     const entered = Number.isFinite(values.entry);
@@ -1820,9 +1870,22 @@ function renderActualStrategy() {
       };
       state.append(remove);
     }
-    row(body,[index + 1,...controls.slice(0,3),pit,controls[3],shownDrive,margin,...deltas,shownLaps,
+    row(body,[stintDragHandle(index,'actual'),...controls.slice(0,3),pit,controls[3],shownDrive,margin,...deltas,shownLaps,
       added,actualField(id,'refuelTime',corrected.refuelTime,false,Object.hasOwn(corrected,'refuelTime')),tankField,actualNotes(id,corrected.notes),state]);
-    if (recorded) body.lastElementChild.className = 'actual-recorded'+(stopClass ? ' plan-'+stopClass+'-stop' : '');
+    const actualRow = body.lastElementChild;
+    actualRow.dataset.stintId = index;
+    attachStintDrop(actualRow,index,'actual',moveActualStint);
+    if (recorded) actualRow.className = 'actual-recorded'+(stopClass ? ' plan-'+stopClass+'-stop' : '');
+  }
+  if (Array.isArray(edits.rowOrder)) {
+    const records = new Map(Array.from(body.rows,record=>[Number(record.dataset.stintId),record]));
+    const ordered = edits.rowOrder.flatMap(id=>{
+      const record = records.get(id);
+      if (!record) return [];
+      records.delete(id);
+      return [record];
+    });
+    body.replaceChildren(...ordered,...records.values());
   }
   const theoretical = new Map();
   let plannedPit = 0;
@@ -1870,17 +1933,11 @@ refreshPlanPicker();
 function activePlan(withFeed=false) {
   if (!alternate) return simulate(config,stops).stints;
   let tank = Number(config.fuel), previousExit;
-  const edits = actualEdits[actualTiming?.session] ?? {};
   return alternate.map((stint,index)=>{
-    const start = previousExit ?? stint.start;
-    const correction = edits[index+1] ?? {};
-    const observed = {...actualTiming?.stints[index],...correction};
-    const elapsed = actualTiming?.elapsed;
-    const rowStart = previousExit ?? (!stint.manualTiming && withFeed && !correction.hiddenStint &&
-      Number.isFinite(observed.start) && observed.start <= elapsed ? observed.start : start);
-    const fromFeed = withFeed && !stint.manualTiming && !correction.hiddenStint &&
-      Number.isFinite(observed.entry) && observed.entry >= rowStart && observed.entry <= elapsed;
-    const completed = fromFeed && Number.isFinite(observed.exit) && observed.exit >= observed.entry && observed.exit <= elapsed;
+    const observed = withFeed && !stint.manualTiming ? synchronizedStints[index] : null;
+    const rowStart = previousExit ?? observed?.start ?? stint.start;
+    const fromFeed = Number.isFinite(observed?.entry) && observed.entry >= rowStart && observed.entry <= observed.elapsed;
+    const completed = fromFeed && Number.isFinite(observed.exit) && observed.exit >= observed.entry;
     const scheduledStop = fromFeed && !stint.stop
       ? {kind:completed && stopKindByTime(observed.exit-observed.entry) === 'long' ? 'long' : 'short'}
       : stint.stop;
@@ -1944,7 +2001,7 @@ function alternateTimeControl(stint,index,field,label) {
   const shown = field === 'drive' ? stint.seconds : field === 'exit' ? stint.finish+stint.stop.total : stint[field];
   input.value = clock(shown);
   if ((field === 'finish' && stint.feedEntry) || (field === 'exit' && stint.feedExit)) {
-    input.title = 'From race timing';
+    input.title = 'Synced from Actual Strategy';
   } else input.classList.add('actual-projected');
   input.setAttribute('aria-label','Stint '+(index+1)+' '+label);
   input.oninput = () => input.setCustomValidity('');
@@ -2088,7 +2145,7 @@ function renderAlternatePlan() {
     useFeed.textContent = 'Use feed';
     useFeed.disabled = !alternate[index].manualTiming;
     useFeed.onclick = () => {
-      if (!confirm('Replace manual timing for alternative stint '+(index+1)+' with feed values when available?')) return;
+      if (!confirm('Replace manual timing for alternative stint '+(index+1)+' with Actual Strategy values when available?')) return;
       delete alternate[index].manualTiming;
       delete alternate[index].pitSeconds;
       saveAlternate();
@@ -2179,9 +2236,15 @@ render();
 <div id="liveStrategyView" class="race-control" data-dashboard hidden>
 <header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Live race strategy</h1></header>
 <section data-panel="live-strategy-timeline" data-span="12" class="has-section-info">
-<details class="section-info"><summary aria-label="About live strategy timeline">i</summary><div class="section-info-body"><p>Rows follow the overall standings. Stint averages exclude pit laps. Penalty markers show when a notice was issued. Penalty totals entered by hand have no individual timing information.</p></div></details>
+<details class="section-info"><summary aria-label="About live strategy timeline">i</summary><div class="section-info-body"><p>Rows follow the overall standings. Stint averages exclude pit laps. Amber bars and timestamps show pit duration. Penalty markers show when a notice was issued. Penalty totals entered by hand have no individual timing information.</p></div></details>
 <h2>Overall standings timeline</h2>
 <p id="strategy-track-state"></p>
+<form id="strategy-axis" class="control-filters">
+<label>X min (race hours)<input name="min" type="number" min="0" step="any" placeholder="0"></label>
+<label>X max (race hours)<input name="max" type="number" min="0" step="any" placeholder="Auto"></label>
+<button type="submit">Apply X axis</button><button type="button" id="strategy-axis-reset">Reset</button>
+<small id="strategy-axis-error" class="warning" role="status"></small>
+</form>
 <div class="tables"><div id="race-strategy-timeline" class="race-strategy-timeline"></div></div>
 </section>
 </div>
@@ -3235,11 +3298,33 @@ render();
       if (direction) body.lastElementChild.classList.add('on-track-rival');
     }
   }
+  const strategyAxisForm = get('strategy-axis');
+  let strategyBounds = {start:0,end:null};
+  strategyAxisForm.onsubmit = event => {
+    event.preventDefault();
+    const start = Number(strategyAxisForm.elements.min.value)*3600;
+    const rawEnd = strategyAxisForm.elements.max.value;
+    const end = rawEnd === '' ? null : Number(rawEnd)*3600;
+    if (!Number.isFinite(start) || start < 0 || (end != null && (!Number.isFinite(end) || end <= start))) {
+      get('strategy-axis-error').textContent = 'X max must be greater than X min.';
+      return;
+    }
+    get('strategy-axis-error').textContent = '';
+    strategyBounds = {start,end};
+    paintLiveStrategy();
+  };
+  get('strategy-axis-reset').onclick = () => {
+    strategyAxisForm.reset();
+    strategyAxisForm.dispatchEvent(new Event('submit',{cancelable:true}));
+  };
   function paintLiveStrategy() {
     const chart = get('race-strategy-timeline');
     chart.replaceChildren();
-    const length = Math.max(1,elapsed);
-    timelineAxis(chart,length);
+    const {start:from,end} = strategyBounds;
+    const to = end ?? Math.max(elapsed,from+1);
+    const length = to-from;
+    const position = time => 100*(time-from)/length;
+    timelineAxis(chart,length,from);
     const label = document.createElement('strong');
     label.textContent = 'Track state';
     const stateTrack = document.createElement('div');
@@ -3253,11 +3338,12 @@ render();
       item.time >= 0 && item.time <= elapsed && item.status !== 'Rescinded' &&
       (item.sanction || /penalty/i.test(item.type ?? '')));
     function addBar(track,start,end,name,detail,className) {
-      if (!(end > start) || start >= length) return;
+      const left = Math.max(from,start), right = Math.min(to,end);
+      if (!(right > left)) return;
       const bar = document.createElement('span');
       bar.className = 'stint-timeline-bar '+className;
-      bar.style.left = 100*Math.max(0,start)/length+'%';
-      bar.style.width = 100*(Math.min(length,end)-Math.max(0,start))/length+'%';
+      bar.style.left = position(left)+'%';
+      bar.style.width = (position(right)-position(left))+'%';
       bar.textContent = name;
       bar.title = detail;
       track.append(bar);
@@ -3278,10 +3364,25 @@ render();
         addBar(track,start,end,average,'Stint '+(stintIndex+1)+' · '+average+
           ' average · '+clock(start)+'–'+clock(end),stintIndex%2 ? 'race-stint-even' : 'race-stint-odd');
       }
-      for (const notice of notices.filter(item=>item.car === car.no)) {
+      for (const visit of racePitVisits(car.no,car.pits)) {
+        if (!Number.isFinite(visit.entry) || visit.entry > elapsed) continue;
+        const exit = Math.min(visit.exit ?? elapsed,elapsed);
+        const first = Math.max(visit.entry,from), last = Math.min(exit,to);
+        if (last <= first) continue;
+        const duration = clock(exit-visit.entry)+(visit.exit == null || visit.exit > elapsed ? ' so far' : '');
+        const detail = 'Pit stop · '+duration+' · entry '+clock(visit.entry);
+        addBar(track,visit.entry,exit,'',detail,'race-strategy-pit');
+        const pitLabel = document.createElement('span');
+        pitLabel.className = 'race-strategy-pit-label';
+        pitLabel.textContent = duration;
+        pitLabel.title = detail;
+        pitLabel.style.left = Math.max(4,Math.min(96,position((first+last)/2)))+'%';
+        track.append(pitLabel);
+      }
+      for (const notice of notices.filter(item=>item.car === car.no && item.time >= from && item.time <= to)) {
         const marker = document.createElement('span');
         marker.className = 'race-strategy-penalty';
-        marker.style.left = 100*notice.time/length+'%';
+        marker.style.left = position(notice.time)+'%';
         marker.textContent = '!';
         marker.title = clock(notice.time)+' · '+notice.text;
         marker.setAttribute('aria-label',marker.title);
@@ -3627,7 +3728,7 @@ render();
       lastPitSignature = pitKey;
       setPitTiming(pit,elapsed,data.running,data.playbackRate ?? 1);
     }
-    if (!document.activeElement?.closest('#actual-table') || actualTiming?.session === 'live-waiting-'+teamCar) {
+    if (draggingStint !== 'actual' && (!document.activeElement?.closest('#actual-table') || actualTiming?.session === 'live-waiting-'+teamCar)) {
       setActualTiming({session:(data.session ?? 'live-waiting')+'-'+teamCar,
         source:data.status+(ours ? '' : ' · waiting for car #'+teamCar),elapsed,
         stints:ours?.stints ?? [],lapTimes:(ours?.lapTimes ?? []).map(lap=>lap.time)});
@@ -3677,6 +3778,7 @@ render();
     if (tab === '#live') paint();
     if (tab === '#live-strategy') paintLiveStrategy();
     if (tab === '#control' || tab === '#pitstop') paintControl();
+    if (tab === '#pitstop') drawRefuelChart();
     window.scrollTo(0,0);
   }
   window.addEventListener('pit-eligibility-change',()=>{
