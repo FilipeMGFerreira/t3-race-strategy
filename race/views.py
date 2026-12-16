@@ -31,6 +31,8 @@ SHARED = frozenset({
 })
 DASHBOARD = (BASE / "race/assets/dashboard.html").read_text(encoding="utf-8")
 STORAGE_SCRIPT = (BASE / "race/assets/storage.js").read_text(encoding="utf-8")
+PROPOSAL_SCRIPT = (BASE / "race/assets/proposal.js").read_text(encoding="utf-8")
+BOARD_SCRIPT = (BASE / "race/assets/board.js").read_text(encoding="utf-8")  # pit TV current driver without icon
 REPLAY = PortimaoReplay()
 
 
@@ -71,6 +73,8 @@ def workspaces(request):
         with transaction.atomic():
             space = form.save()
             Membership.objects.create(workspace=space, user=request.user, role=Membership.Role.OWNER)
+            Section.objects.create(workspace=space, key="portimao-team-number-v1",
+                                   value=str(space.car_number), updated_by=request.user)
         return redirect("dashboard", workspace_id=space.pk)
     memberships = Membership.objects.filter(user=request.user).select_related("workspace").order_by("workspace__name")
     return render(request, "race/workspaces.html", {"memberships": memberships, "form": form})
@@ -101,6 +105,23 @@ def dashboard(request, workspace_id):
     serialized = json.dumps(boot).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     script = f"<script>window.t3Workspace={serialized};\n{STORAGE_SCRIPT}</script>"
     return HttpResponse(DASHBOARD.replace("<title>", script + "<title>", 1))
+
+
+@login_required
+@never_cache
+def board(request, workspace_id):
+    member = membership(request, workspace_id)
+    space = member.workspace
+    boot = dict(
+        id=str(space.id), name=space.name, role=member.role, source=space.source,
+        car=space.car_number,
+        timingUrl=reverse("timing", args=[space.pk]), stateUrl=reverse("state", args=[space.pk]),
+        dashboardUrl=reverse("dashboard", args=[space.pk]),
+    )
+    serialized = json.dumps(boot).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    return render(request, "race/board.html", {
+        "boot": serialized, "proposal": PROPOSAL_SCRIPT, "board_script": BOARD_SCRIPT,
+    })
 
 
 @login_required

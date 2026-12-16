@@ -1,0 +1,452 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pit TV</title>
+<style>
+:root{color-scheme:dark;--bg:#071a23;--panel:#102a36;--line:#2c4e5e;--text:#f4fbfc;--muted:#c5dbe3;--accent:#57d8e6;--gain:#9cf0b8;--loss:#ffb4a8;--warn:#ffd39c}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:auto;min-height:100%}
+body{margin:0;display:flex;flex-direction:column;min-height:100dvh;background:var(--bg);color:var(--text);font:20px "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+body[data-flag="SC"],body[data-flag="FCY"],body[data-flag="Code 60"]{background:#241c09}
+body[data-flag="Red"]{background:#2a1014}
+body[data-flag="Finished"]{background:#12181c}
+body.stale .readout{opacity:.38}
+.sprite{position:absolute;width:0;height:0}
+.ico{width:1.15em;height:1.15em;display:block;flex:none}
+.top{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--line)}
+.brand{margin:0;display:flex;align-items:center;gap:.45em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:1rem}
+.brand .ico{width:1.35rem;height:1.35rem;color:var(--accent)}
+#session-name{margin:0;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.views{display:flex;gap:8px}
+.views button{display:inline-flex;align-items:center;gap:.4em;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
+.views button .ico{width:1.15rem;height:1.15rem}
+.views button:hover:not([aria-pressed="true"]){border-color:var(--accent)}
+.views button[aria-pressed="true"]{background:var(--accent);color:#052631;border-color:var(--accent)}
+.views button:focus-visible,.desk:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+#feed-status{margin:0;min-width:12ch;text-align:right;color:var(--muted);font-weight:700}
+#feed-status[data-state="wait"],#feed-status[data-state="stale"],#feed-status[data-state="off"]{color:var(--warn)}
+.desk{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:.95rem;text-underline-offset:3px}
+.desk:hover{color:var(--text)}
+.status-strip{display:grid;grid-template-columns:1.15fr .95fr 1.25fr;gap:12px;padding:12px 12px 0}
+.status-cell{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px;min-width:0}
+.status-value{margin:2px 0 0;display:flex;align-items:center;gap:.35em;font-weight:800;font-size:clamp(2rem,4.2vw,3.6rem);line-height:.95}
+.status-value[data-kind="words"]{font-size:clamp(1.7rem,3.2vw,2.8rem)}
+.status-sub{margin:4px 0 0;color:var(--muted);font-size:clamp(1rem,1.4vw,1.25rem);font-weight:700}
+#track-status{background:#14362a;color:#d9ffe8;border-color:transparent}
+#flag-banner[data-state="SC"] #track-status,#flag-banner[data-state="FCY"] #track-status,#flag-banner[data-state="Code 60"] #track-status{background:var(--warn);color:#1a1204}
+#flag-banner[data-state="Red"] #track-status{background:#ff6b6b;color:#1a0606}
+#flag-banner[data-state="Finished"] #track-status,#flag-banner[data-state="none"] #track-status{background:#1c2c36;color:var(--text)}
+#track-status .kicker,#track-status .status-sub{color:inherit;opacity:.82}
+#flag-label .ico{width:.85em;height:.85em}
+#window-cell[data-state="open"]{border-color:var(--gain)}
+#window-cell[data-state="open"] .status-value{color:var(--gain)}
+#window-cell[data-state="closed"] .status-value{color:var(--loss)}
+#window-cell[data-state="pit"]{border-color:var(--warn)}
+#window-cell[data-state="pit"] .status-value{color:var(--warn)}
+body.flag-flash #track-status{animation:flash .7s ease}
+@keyframes flash{50%{filter:brightness(1.7)}}
+.service-banner{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:14px 22px;padding:10px 18px;background:#1c160e;color:var(--warn)}
+.service-banner strong,.svc,.svc-clock{display:inline-flex;align-items:center;gap:.4em;font:800 clamp(1.45rem,2.6vw,2.3rem)/1 inherit;letter-spacing:.05em;text-transform:uppercase}
+.svc-clock{letter-spacing:0;font-variant-numeric:tabular-nums}
+.svc .ico{width:1.15em;height:1.15em}
+.service-banner[data-urge="ready"]{background:#e2b56a;color:#1a1204;animation:svc-ready 1.6s ease-in-out infinite}
+.service-banner[data-urge="standby"]{background:var(--warn);color:#1a1204;animation:svc-standby 1s ease-in-out infinite}
+.service-banner[data-urge="now"]{background:#fff1dc;color:#1a1204;animation:svc-now 1s steps(2,end) infinite}
+.service-banner[data-urge="standby"] .ico{animation:service-icon 1s ease-in-out infinite}
+.service-banner[data-urge="now"] .ico{animation:service-icon-hot 1s ease-in-out infinite}
+@keyframes service-flash{50%{opacity:.2}}
+@keyframes svc-ready{50%{filter:brightness(1.1)}}
+@keyframes svc-standby{50%{filter:brightness(1.22)}}
+@keyframes svc-now{50%{background:#fff6e8}}
+@keyframes service-icon{50%{transform:scale(1.12)}}
+@keyframes service-icon-hot{50%{transform:scale(1.26)}}
+@keyframes pit-scrim{50%{background-color:#3a2a12e6}}
+@keyframes pit-frame{50%{border-color:#fff6e8;outline-color:#ffd39c}}
+@keyframes driver-blink{0%,100%{opacity:1}50%{opacity:.4}}
+@keyframes driver-arrive{from{transform:translateX(12px)}}
+@media (prefers-reduced-motion:reduce){body.flag-flash #track-status,.service-banner,.service-banner .ico,.pit-modal,.pit-modal-card,#pit-modal-title,.service-line[data-on="true"],.service-line[data-on="true"] .ico{animation:none}}
+main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
+.screen{height:auto;flex:1 0 auto}
+.identity{display:flex;align-items:center;gap:18px;margin-bottom:10px}
+#car-no{margin:0;font-weight:800;font-size:clamp(2.4rem,4vw,3.6rem);line-height:.9;color:var(--accent)}
+#car-team{margin:0;font-size:clamp(1.3rem,2vw,1.8rem);font-weight:650}
+#car-driver{margin:0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-width:0;font-size:clamp(1.3rem,2vw,1.8rem)}
+#car-driver .driver-label{flex:none;line-height:1;white-space:nowrap}
+#car-driver .driver-who{display:flex;align-items:center;min-width:0;max-width:100%}
+.identity:has(#car-state[data-where="track"]) #car-driver{flex:1 1 auto;min-width:0;font-size:clamp(1.7rem,2.2vw,2.5rem);font-weight:700;line-height:1.05;letter-spacing:0;color:var(--gain)}
+.identity:has(#car-state[data-where="track"]) #car-driver-name{white-space:nowrap;animation:driver-blink 2.4s ease-in-out infinite}
+.identity:has(#car-state[data-where="track"]) #car-driver-name.driver-arrive{animation:driver-blink 2.4s ease-in-out infinite,driver-arrive .45s cubic-bezier(.2,.8,.2,1)}
+.identity:has(#car-state[data-where="track"]) #car-driver .driver-who{width:100%}
+@media (prefers-reduced-motion:reduce){
+  .identity:has(#car-state[data-where="track"]) #car-driver-name,
+  .identity:has(#car-state[data-where="track"]) #car-driver-name.driver-arrive{animation:none}
+}
+.identity:has(#car-state[data-where="track"]) #car-state{margin-left:0}
+#car-state{margin-left:auto;display:flex;align-items:center;gap:.4em;padding:.28em .7em;border:2px solid var(--line);border-radius:999px;color:var(--muted);font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:clamp(1rem,1.45vw,1.25rem)}
+#car-state .ico{width:1.2em;height:1.2em}
+#car-state[data-where="track"]{border-color:var(--gain);color:var(--gain)}
+#car-state[data-where="pit"]{border-color:var(--warn);color:var(--warn);background:#ffd39c14}
+#car-view{display:flex;flex-direction:column;height:auto;flex:1 0 auto}
+.board-grid{flex:1 0 auto;display:grid;grid-template-columns:1fr 1fr 1.7fr;grid-template-rows:minmax(min-content,1fr) auto auto;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;min-width:0;min-height:min-content;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-start}
+.kicker{margin:0;display:flex;align-items:center;gap:.4em;color:var(--muted);font-size:clamp(.95rem,1.35vw,1.2rem);letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.kicker .ico{width:1.2em;height:1.2em;color:var(--accent)}
+.hero{margin:4px 0 0;font-weight:800;font-size:clamp(3rem,min(7vw,16vh),6.5rem);line-height:.9}
+.sub{margin:0;font-size:clamp(1.2rem,1.8vw,1.6rem);color:var(--muted)}
+.board-grid > .card > .hero{font-size:clamp(3.4rem,min(6.2vw,14vh),5.8rem)}
+.place{display:flex;align-items:baseline;gap:12px;margin-top:8px}
+.place + .place{margin-top:4px}
+.delta{margin:0;display:flex;align-items:center;gap:.25em;font-weight:800;font-size:clamp(1.7rem,3vw,2.6rem);line-height:1}
+.delta .ico{width:.85em;height:.85em}
+.delta[data-sign="gain"]{color:var(--gain)}
+.delta[data-sign="loss"]{color:var(--loss)}
+.delta[data-sign="even"]{color:var(--muted)}
+#rival-card{grid-column:3;grid-row:1;flex-direction:row;align-items:stretch;justify-content:stretch;gap:0;padding:16px}
+.rival{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:flex-start}
+.rival-split{width:1px;height:auto;align-self:stretch;background:var(--line);margin:0 12px;flex:none}
+.rival .no{margin:2px 0 0;font-weight:800;font-size:clamp(2.3rem,4.4vw,3.8rem);line-height:.9}
+.rival .gap{margin:2px 0 0;font-weight:800;font-size:clamp(2rem,3.8vw,3.2rem);line-height:.9;color:var(--accent)}
+.rival .who{margin:0;font-size:clamp(1.1rem,1.7vw,1.45rem);font-weight:680}
+.rival-meta{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.rival-trend,.rival-pits{margin:0;display:flex;align-items:center;gap:.35em;font-size:clamp(1rem,1.45vw,1.25rem);font-weight:700}
+.rival-trend .ico,.rival-pits .ico{width:1.05em;height:1.05em}
+.rival-trend[data-sign="gain"]{color:var(--gain)}
+.rival-trend[data-sign="loss"]{color:var(--loss)}
+.rival-pits[data-where="pit"]{color:var(--warn)}
+#pit-card{grid-column:1 / -1}
+#pit-card[data-state="exit"],#pit-card[data-state="overdue"]{border-color:var(--warn)}
+.pit-line{display:flex;align-items:flex-end;justify-content:space-between;gap:28px}
+#pit-card:has(#pit-time[hidden]) .pit-line{align-items:flex-start}
+#pit-time{font-size:clamp(4rem,7vw,6.6rem)}
+#pit-time[data-kind="words"]{font-size:clamp(2.4rem,4.5vw,4rem)}
+#pit-laps{margin:0;display:flex;align-items:center;gap:.35em;font-size:clamp(1.05rem,1.6vw,1.35rem);color:var(--muted)}
+#pit-laps .ico{width:1.1em;height:1.1em;color:var(--accent)}
+#pit-laps:has(#pit-laps-text:empty){display:none}
+.incoming{text-align:right}
+.incoming .kicker{justify-content:flex-end}
+#pit-driver{margin:0;font-weight:800;font-size:clamp(2rem,3.6vw,3.4rem);line-height:1}
+#pit-note{margin:4px 0 0;font-size:clamp(1.05rem,1.6vw,1.35rem);line-height:1.25;color:var(--muted)}
+.stop-types{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 24px;margin-top:16px}
+.stop-chip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:12px;background:#0c2230}
+.stop-chip .ico{width:1.7rem;height:1.7rem;color:var(--muted)}
+.stop-chip .kicker,.stop-chip strong{flex:none;white-space:nowrap}
+.stop-chip strong{font-size:clamp(1.45rem,2.3vw,2.1rem);font-weight:800;line-height:1}
+.stop-chip[data-kind="short"]{border-color:var(--accent)}
+.stop-chip[data-kind="short"] .ico,.stop-chip[data-kind="short"] strong{color:var(--accent)}
+.stop-chip[data-kind="long"]{border-color:var(--warn)}
+.stop-chip[data-kind="long"] .ico,.stop-chip[data-kind="long"] strong{color:var(--warn)}
+.stop-chip[data-kind="finish"]{border-color:var(--gain)}
+.stop-chip[data-kind="finish"] .ico,.stop-chip[data-kind="finish"] strong{color:var(--gain)}
+.chip-jobs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-left:4px;padding-left:10px;border-left:1px solid var(--line)}
+.chip-jobs > span{display:inline-flex;align-items:center;gap:4px;color:var(--warn);font-size:clamp(.95rem,1.25vw,1.15rem);font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1;white-space:nowrap}
+#stop-chip .chip-jobs .ico{width:1.45rem;height:1.45rem;color:var(--warn)}
+#next-chip{margin-left:auto;background:transparent;border-width:0;padding:0;color:var(--muted);gap:6px 8px}
+#next-chip .kicker,#next-chip .chip-tag,#next-chip[data-kind] .ico,#next-chip[data-kind] strong{color:var(--muted)}
+#next-chip .ico{width:1.15rem;height:1.15rem}
+#next-chip strong{font-size:clamp(1.05rem,1.5vw,1.35rem);font-weight:700}
+#next-chip .chip-tag{border-color:transparent;background:transparent;padding:0}
+.chip-info,.chip-tag{font-size:clamp(.95rem,1.25vw,1.15rem);font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:1;white-space:nowrap}
+.chip-info{color:var(--muted)}
+.chip-tag{padding:.2em .6em;border-radius:999px;border:1px solid var(--line);color:var(--text)}
+.pit-message{margin:8px 0 0;color:var(--muted);font-size:clamp(1rem,1.35vw,1.2rem);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.facts{grid-column:1 / -1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.facts .hero{font-size:clamp(2rem,2.8vw,3.2rem)}
+.pit-gap{margin:6px 0 0;font-weight:800;font-size:clamp(1.15rem,1.7vw,1.55rem);line-height:1.15}
+.pit-gap[data-sign="gain"]{color:var(--gain)}
+.pit-gap[data-sign="loss"]{color:var(--loss)}
+.pit-gap[data-sign="even"]{color:var(--muted)}
+#penalty-card[data-state="penalty"]{border-color:var(--loss)}
+.penalty-list{display:flex;flex-direction:column;gap:8px;margin-top:8px;min-height:0}
+.penalty-list p{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.penalty-list strong{font-size:clamp(1.25rem,1.8vw,1.6rem);line-height:1.1}
+.penalty-list span{color:var(--muted);font-size:clamp(.95rem,1.25vw,1.1rem);font-weight:650;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.penalty-empty{color:var(--muted);font-weight:800;font-size:clamp(1.8rem,2.6vw,2.4rem);line-height:1}
+.pit-modal{position:fixed;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;padding:24px;background:#071a23eb;animation:pit-scrim 1s steps(2,end) infinite}
+.pit-modal-card{width:min(1180px,100%);background:var(--panel);border:2px solid var(--warn);outline:8px solid transparent;border-radius:18px;padding:28px 32px;animation:pit-frame 1s steps(2,end) infinite}
+.pit-modal-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+#pit-modal-title{font-size:clamp(1.1rem,1.6vw,1.4rem);color:var(--warn);animation:service-flash 1s steps(2,end) infinite}
+#pit-modal-title .ico{color:var(--warn)}
+#pit-modal-close{min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
+#pit-modal-close:hover{border-color:var(--accent)}
+#pit-modal-close:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+.pit-elapsed{display:flex;align-items:flex-start;justify-content:space-between;gap:28px;margin-top:8px}
+#modal-elapsed,#modal-left{font-size:clamp(3.2rem,6.2vw,5.4rem)}
+.pit-target{margin:2px 0 0;color:var(--muted);font-weight:750;font-size:clamp(1.2rem,2vw,1.7rem)}
+#modal-left-wrap{text-align:right}
+#modal-left-wrap .kicker{justify-content:flex-end}
+#modal-left-wrap[data-sign="over"] #modal-left,#modal-left-wrap[data-sign="over"] .kicker{color:var(--loss)}
+.pit-modal-grid{display:grid;grid-template-columns:1.3fr .8fr 1fr;gap:22px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.pit-modal-grid section{min-width:0}
+.swap{display:flex;flex-direction:column;align-items:flex-start;gap:2px;margin-top:12px}
+.swap p{margin:0}
+.swap .role{color:var(--muted);font-weight:800;font-size:clamp(.9rem,1.2vw,1.05rem);letter-spacing:.1em;text-transform:uppercase;line-height:1.1}
+.swap .name{font-weight:650;font-size:clamp(1.7rem,3.2vw,2.6rem);line-height:1.05;color:var(--muted);overflow-wrap:anywhere}
+.swap.in{margin-top:14px}
+.swap.in .role{color:var(--text)}
+.swap.in .name{font-weight:900;font-size:clamp(2.5rem,5vw,4.2rem);color:var(--text)}
+#modal-kind{font-size:clamp(3rem,6vw,5rem)}
+#modal-kind[data-kind="short"]{color:var(--accent)}
+#modal-kind[data-kind="long"]{color:var(--warn)}
+.service-line{display:flex;align-items:center;gap:.4em;margin:10px 0 0;padding:.12em .15em;border-radius:10px;font-weight:800;font-size:clamp(1.4rem,2.4vw,2rem);line-height:1.15}
+.service-line .ico{width:1.15em;height:1.15em;flex:none}
+.service-line[data-on="false"]{color:var(--muted);font-weight:700}
+.service-line[data-on="false"] .ico{opacity:.5}
+.service-line[data-on="true"]{color:#1a1204;background:#c9a36a;padding:.16em .5em}
+.service-line[data-on="true"][data-urge="ready"]{background:#e2b56a;animation:svc-ready 1.6s ease-in-out infinite}
+.service-line[data-on="true"][data-urge="standby"]{background:var(--warn);animation:svc-standby 1s ease-in-out infinite}
+.service-line[data-on="true"][data-urge="standby"] .ico{animation:service-icon 1s ease-in-out infinite}
+.service-line[data-on="true"][data-urge="now"]{background:#fff1dc;animation:svc-now 1s steps(2,end) infinite}
+.service-line[data-on="true"][data-urge="now"] .ico{animation:service-icon-hot 1s ease-in-out infinite}
+#modal-pads[data-on="true"][data-urge="standby"],#modal-pads[data-on="true"][data-urge="now"],#modal-pads[data-on="true"][data-urge="standby"] .ico,#modal-pads[data-on="true"][data-urge="now"] .ico{animation-delay:.2s}
+#modal-extra[data-on="true"][data-urge="standby"],#modal-extra[data-on="true"][data-urge="now"],#modal-extra[data-on="true"][data-urge="standby"] .ico,#modal-extra[data-on="true"][data-urge="now"] .ico{animation-delay:.4s}
+#modal-penalty{grid-column:1 / -1;margin-top:4px;padding-top:16px;border-top:1px solid var(--line)}
+#modal-penalty-list p{margin:8px 0 0;display:flex;flex-direction:column;gap:2px}
+#modal-penalty-list strong{font-size:clamp(1.5rem,2.4vw,2.1rem)}
+#modal-penalty-list span{color:var(--muted);font-size:clamp(1.05rem,1.5vw,1.25rem);font-weight:650}
+@media (max-width:1100px){
+  .pit-modal-grid{grid-template-columns:1fr}
+  .pit-elapsed{flex-direction:column;gap:12px}
+  #modal-left-wrap{text-align:left}
+  #modal-left-wrap .kicker{justify-content:flex-start}
+  #modal-penalty{grid-column:auto}
+}
+.notice-stack{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;width:min(640px,calc(100% - 36px));z-index:7;pointer-events:none}
+.toast{margin:0;display:flex;flex-direction:column;gap:4px;padding:12px 16px;background:#102a36;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 12px 32px #0008}
+.toast[data-kind="penalty"]{border-left-color:var(--loss)}
+.toast-kind{color:var(--muted);font-size:.85rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.toast span:last-child{font-size:clamp(1.05rem,1.5vw,1.3rem);font-weight:700;line-height:1.25}
+.fact-driver{margin:6px 0 0;display:flex;align-items:center;gap:.4em;font-size:clamp(1.15rem,1.7vw,1.5rem);font-weight:750;line-height:1.1}
+.fact-driver .ico{width:1.1em;height:1.1em;color:var(--accent)}
+@media (max-width:1480px){
+  .facts{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .board-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}
+}
+@media (max-height:860px) and (min-width:1101px){
+  .board-grid > .card > .hero{font-size:clamp(2.2rem,7vh,3.6rem)}
+  .delta{font-size:clamp(1.25rem,3.4vh,1.8rem)}
+  .place{margin-top:4px}
+  .place + .place{margin-top:2px}
+  .rival .no{font-size:clamp(1.7rem,4.2vh,2.6rem)}
+  .rival .gap{font-size:clamp(1.5rem,3.6vh,2.2rem)}
+  #pit-time{font-size:clamp(2.6rem,7vh,4.2rem)}
+  .card{padding:12px 14px}
+  .facts .hero{font-size:clamp(1.6rem,3.2vh,2.4rem)}
+}
+@media (max-width:1100px){
+  html,body{height:auto;min-height:100%}
+  main{display:block}
+  .screen,#car-view{height:auto}
+  .board-grid{flex:none;height:auto;grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:max-content}
+  #rival-card,#pit-card,.facts{grid-column:auto;grid-row:auto}
+  #rival-card{flex-direction:column}
+  .rival-split{width:auto;height:1px;margin:8px 0}
+  .facts{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+  .status-strip{grid-template-columns:1fr}
+  .top,.identity{flex-wrap:wrap}
+  .brand,#session-name{flex:1 0 100%}
+  #feed-status{min-width:0;text-align:left}
+  #car-state{margin-left:0}
+  .identity:has(#car-state[data-where="track"]) #car-driver{flex:1 0 100%}
+  .stop-types{align-items:flex-start;gap:8px}
+  #next-chip{margin-left:0}
+  .pit-line{flex-direction:column;align-items:stretch;gap:12px}
+  .incoming,.incoming .kicker{text-align:left;justify-content:flex-start}
+}
+</style>
+</head>
+<body data-flag="none">
+<svg class="sprite" aria-hidden="true" focusable="false">
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M6 4.2h12.2L15 8.4l3.2 4.2H6z" fill="currentColor"/></symbol>
+<symbol id="i-chequer" viewBox="0 0 24 24"><path d="M4 4h4.2v4.2H4zm8.4 0H16.6v4.2h-4.2zM8.2 8.2h4.2v4.2H8.2zM4 12.4h4.2V16.6H4zm8.4 0h4.2V16.6h-4.2zM8.2 16.6h4.2V20.8H8.2z" fill="currentColor"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-car" viewBox="0 0 24 24"><path d="M3 16h18M5.2 16l1.7-4.4h8.4L17.2 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="7.5" cy="16" r="1.6" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="16" r="1.6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-helmet" viewBox="0 0 24 24"><path d="M4.5 14.2C5 9.6 8 7 12 7s7 2.6 7.5 7.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 14.2h15v2.2a1.6 1.6 0 0 1-1.6 1.6H6.1a1.6 1.6 0 0 1-1.6-1.6z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M14 13.2h5.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-garage" viewBox="0 0 24 24"><path d="M4 19V9.2L12 4l8 5.2V19" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 19v-6h5v6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-bars" viewBox="0 0 24 24"><path d="M5 17V11M12 17V6M19 17V9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-class" viewBox="0 0 24 24"><path d="M4 7h16M4 12h11M4 17h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 14l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 10l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-hold" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M8 7l5 5-5 5M16 7l-5 5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-open" viewBox="0 0 24 24"><path d="M10 7L5 12l5 5M14 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-watch" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 13V9.5M10 4h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+<symbol id="i-lap" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1-4.3 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M12 4.2V8h3.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-best" viewBox="0 0 24 24"><path d="M3.5 16.5l4.4-8.2 3.4 4.4L14.8 6l5.7 10.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-stint" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 7v10" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="i-short" viewBox="0 0 24 24"><path d="M3 18h18M9 18V8h4v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-long" viewBox="0 0 24 24"><path d="M3 18h18M5 18V8h14v10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-tyre" viewBox="0 0 24 24"><rect x="4" y="3.2" width="16" height="17.6" rx="5.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.3 6.4v11.2M12 5.2v13.6M15.7 6.4v11.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+<symbol id="i-brake" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="1.5" y="8.7" width="5" height="6.6" rx="1.3" fill="currentColor"/><rect x="17.5" y="8.7" width="5" height="6.6" rx="1.3" fill="currentColor"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a3.2 3.2 0 0 0-4 4L5 16.1 7.9 19l5.7-5.7a3.2 3.2 0 0 0 4.1-4.1L15.2 11.7 12.3 8.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+<symbol id="i-penalty" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1" fill="currentColor"/></symbol>
+</svg>
+<header class="top">
+<p class="brand"><svg class="ico" aria-hidden="true"><use href="#i-flag"></use></svg>Pit TV <span id="workspace-label"></span></p>
+<p id="session-name"></p>
+<nav class="views" aria-label="Pit TV views">
+<button type="button" id="tab-car" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-car"></use></svg>Board 1</button>
+</nav>
+<p id="feed-status" role="status" data-state="wait">Connecting</p>
+<a class="desk" id="desk" href="">Engineer desk</a>
+</header>
+<div class="status-strip" id="flag-banner" data-state="none">
+<div class="status-cell">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-clock"></use></svg>Time remaining</p>
+<p class="status-value" id="remaining-text">—</p>
+</div>
+<div class="status-cell" id="track-status">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-flag"></use></svg>Track status</p>
+<p class="status-value" id="flag-label"><svg class="ico" aria-hidden="true"><use id="flag-icon" href="#i-flag"></use></svg><span id="flag-text">WAITING</span></p>
+</div>
+<div class="status-cell" id="window-cell" data-state="wait">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-watch"></use></svg>Pit window</p>
+<p class="status-value" id="window-value" data-kind="words">—</p>
+<p class="status-sub" id="window-detail"></p>
+</div>
+</div>
+<div id="service-banner" class="service-banner" data-urge="prepare" hidden role="status">
+<strong id="svc-when">Prepare</strong>
+<span class="svc-clock" id="svc-clock" aria-hidden="true"></span>
+<span class="svc" id="svc-tyres" hidden><svg class="ico" aria-hidden="true"><use href="#i-tyre"></use></svg>Tyres</span>
+<span class="svc" id="svc-brakes" hidden><svg class="ico" aria-hidden="true"><use href="#i-brake"></use></svg>Brake pads</span>
+<span class="svc" id="svc-extra" hidden><svg class="ico" aria-hidden="true"><use href="#i-wrench"></use></svg>Extra</span>
+</div>
+<main>
+<section id="car-view" class="screen" aria-label="Board 1">
+<div class="identity">
+<p id="car-no">#248</p>
+<p id="car-team">Waiting for timing</p>
+<p id="car-driver"><span class="kicker driver-label">Current driver</span><span class="driver-who"><span id="car-driver-name">—</span></span></p>
+<p id="car-state" data-where="wait"><svg class="ico" aria-hidden="true"><use id="where-icon" href="#i-clock"></use></svg><span id="car-state-label"></span></p>
+</div>
+<div class="board-grid">
+<article class="card readout">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-bars"></use></svg>Overall</p>
+<p class="hero" id="overall-pos">—</p>
+<p class="sub" id="overall-of"></p>
+<div class="place">
+<p class="delta" id="overall-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="overall-arrow" href="#i-hold"></use></svg><span id="overall-delta-value">—</span></p>
+<p class="sub delta-caption">From start</p>
+</div>
+<div class="place">
+<p class="delta" id="overall-stint-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="overall-stint-arrow" href="#i-hold"></use></svg><span id="overall-stint-value">—</span></p>
+<p class="sub">This stint</p>
+</div>
+</article>
+<article class="card readout">
+<p class="kicker" id="class-name"><svg class="ico" aria-hidden="true"><use href="#i-class"></use></svg><span id="class-name-text">Class</span></p>
+<p class="hero" id="class-pos">—</p>
+<p class="sub" id="class-of"></p>
+<div class="place">
+<p class="delta" id="class-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="class-arrow" href="#i-hold"></use></svg><span id="class-delta-value">—</span></p>
+<p class="sub delta-caption">From start</p>
+</div>
+<div class="place">
+<p class="delta" id="class-stint-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="class-stint-arrow" href="#i-hold"></use></svg><span id="class-stint-value">—</span></p>
+<p class="sub">This stint</p>
+</div>
+</article>
+<article class="card readout" id="rival-card">
+<div class="rival">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-car"></use></svg><span id="ahead-label">Next in class</span></p>
+<p class="no" id="ahead-no">—</p>
+<p class="who" id="ahead-team"></p>
+<p class="who" id="ahead-driver"></p>
+<p class="gap" id="ahead-gap">—</p>
+<div class="rival-meta">
+<p class="rival-trend" id="ahead-trend" data-sign="even" hidden><svg class="ico" aria-hidden="true"><use id="ahead-trend-icon" href="#i-hold"></use></svg><span id="ahead-trend-label"></span></p>
+<p class="rival-pits" id="ahead-pits" data-where="track" hidden><svg class="ico" aria-hidden="true"><use id="ahead-where-icon" href="#i-car"></use></svg><span id="ahead-pits-label"></span></p>
+</div>
+</div>
+<div class="rival-split"></div>
+<div class="rival">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-car"></use></svg><span id="behind-label">Car behind</span></p>
+<p class="no" id="behind-no">—</p>
+<p class="who" id="behind-team"></p>
+<p class="who" id="behind-driver"></p>
+<p class="gap" id="behind-gap">—</p>
+<div class="rival-meta">
+<p class="rival-trend" id="behind-trend" data-sign="even" hidden><svg class="ico" aria-hidden="true"><use id="behind-trend-icon" href="#i-hold"></use></svg><span id="behind-trend-label"></span></p>
+<p class="rival-pits" id="behind-pits" data-where="track" hidden><svg class="ico" aria-hidden="true"><use id="behind-where-icon" href="#i-car"></use></svg><span id="behind-pits-label"></span></p>
+</div>
+</div>
+</article>
+<article class="card readout" id="pit-card" data-state="none">
+<div class="pit-line">
+<div>
+<p class="kicker" id="pit-kicker"><svg class="ico" aria-hidden="true"><use id="pit-kicker-icon" href="#i-watch"></use></svg><span id="pit-kicker-text">Next pit</span></p>
+<p class="hero" id="pit-time" data-kind="time" hidden>—</p>
+<p id="pit-laps"><svg class="ico" aria-hidden="true"><use href="#i-lap"></use></svg><span id="pit-laps-text"></span></p>
+</div>
+<div class="incoming">
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-helmet"></use></svg>Next in the car</p>
+<p id="pit-driver">—</p>
+<p id="pit-note"></p>
+</div>
+</div>
+<div class="stop-types">
+<p class="stop-chip" id="stop-chip" data-kind="none"><svg class="ico" aria-hidden="true"><use id="stop-icon" href="#i-short"></use></svg><span class="kicker" id="stop-kicker">Stint</span><strong id="stop-class">—</strong><span class="chip-info">Current stint</span><span class="chip-jobs" id="stop-jobs" hidden><span id="stop-tyres" hidden><svg class="ico" aria-hidden="true"><use href="#i-tyre"></use></svg>Replace tyres</span><span id="stop-brakes" hidden><svg class="ico" aria-hidden="true"><use href="#i-brake"></use></svg>Replace brake pads</span><span id="stop-extra" hidden><svg class="ico" aria-hidden="true"><use href="#i-wrench"></use></svg>Extra work</span></span></p>
+<p class="stop-chip" id="next-chip" data-kind="none"><svg class="ico" aria-hidden="true"><use id="next-icon" href="#i-short"></use></svg><span class="kicker" id="next-kicker">Stint</span><strong id="next-class">—</strong><span class="chip-tag">Next stint</span></p>
+</div>
+<p id="pit-message" class="pit-message" hidden></p>
+</article>
+<div class="facts">
+<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-lap"></use></svg>Last lap</p><p class="hero" id="last-lap">—</p></article>
+<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>Car best</p><p class="hero" id="car-best">—</p><p class="fact-driver"><svg class="ico" aria-hidden="true"><use href="#i-helmet"></use></svg><span id="car-best-driver">—</span></p></article>
+<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>This driver's best</p><p class="hero" id="driver-best">—</p></article>
+<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-stint"></use></svg><span id="stint-kicker">This stint</span></p><p class="hero" id="stint-time">—</p></article>
+<article class="card readout" id="penalty-card" data-state="clear"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-penalty"></use></svg>Stint penalties</p><div class="penalty-list" id="penalty-list"><p class="penalty-empty">None</p></div></article>
+<article class="card readout" id="last-pit-card"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-garage"></use></svg>Last pit</p><p class="hero" id="last-pit-time">—</p><p class="pit-gap" id="last-pit-gap" data-sign="even">—</p></article>
+</div>
+</div>
+</section>
+</main>
+<div class="pit-modal" id="pit-modal" hidden>
+<div class="pit-modal-card" role="dialog" aria-modal="true" aria-labelledby="pit-modal-title">
+<div class="pit-modal-head">
+<p class="kicker" id="pit-modal-title"><svg class="ico" aria-hidden="true"><use href="#i-garage"></use></svg>In the pits</p>
+<button type="button" id="pit-modal-close">Close</button>
+</div>
+<div class="pit-elapsed">
+<div>
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-clock"></use></svg>Pit time</p>
+<p class="hero" id="modal-elapsed">—</p>
+<p class="pit-target" id="modal-target-line" hidden>of <span id="modal-target">—</span></p>
+</div>
+<div id="modal-left-wrap" hidden>
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-watch"></use></svg><span id="modal-left-label">Left</span></p>
+<p class="hero" id="modal-left" data-sign="left">—</p>
+</div>
+</div>
+<div class="pit-modal-grid">
+<section>
+<p class="kicker">Driver change</p>
+<div class="swap"><p class="role">Gets out</p><p class="name" id="modal-out">—</p></div>
+<div class="swap in"><p class="role">Gets in</p><p class="name" id="modal-in">—</p></div>
+</section>
+<section>
+<p class="kicker">Pit stop type</p>
+<p class="hero" id="modal-kind" data-kind="none">—</p>
+</section>
+<section>
+<p class="kicker">Service</p>
+<p class="service-line" id="modal-tyres" data-on="false" data-urge="prepare"><svg class="ico" aria-hidden="true"><use href="#i-tyre"></use></svg><span id="modal-tyres-text">No tyre change</span></p>
+<p class="service-line" id="modal-pads" data-on="false" data-urge="prepare"><svg class="ico" aria-hidden="true"><use href="#i-brake"></use></svg><span id="modal-pads-text">No pad change</span></p>
+<p class="service-line" id="modal-extra" data-on="false" data-urge="prepare" hidden><svg class="ico" aria-hidden="true"><use href="#i-wrench"></use></svg><span id="modal-extra-text">Extra work</span></p>
+</section>
+<section id="modal-penalty" hidden>
+<p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-penalty"></use></svg>Penalty served</p>
+<div id="modal-penalty-list"></div>
+</section>
+</div>
+</div>
+</div>
+<div class="notice-stack" id="notice-stack" aria-live="polite"></div>
+<script>window.t3Board = {{ boot|safe }};</script>
+<script>{{ proposal|safe }}</script>
+<script>{{ board_script|safe }}</script>
+</body>
+</html>
