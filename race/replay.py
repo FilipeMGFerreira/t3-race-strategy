@@ -86,7 +86,8 @@ class PortimaoReplay:
         cycle, offset = divmod(real_elapsed, DURATION / SPEED + FINISH_HOLD)
         now = min(DURATION, offset * SPEED)
         cars = []
-        for source in self.roster:
+        class_starts = {}
+        for index, source in enumerate(self.roster):
             lap_count = bisect_right(source["times"], now)
             last = source["times"][lap_count-1] if lap_count else 0
             pits = [{**pit, "exit": pit["exit"] if pit["exit"] <= now else None}
@@ -96,13 +97,40 @@ class PortimaoReplay:
                       for stint in source["stints"] if stint["start"] <= now]
             in_pits = bool(pits and pits[-1]["exit"] is None)
             progress = min(.999, max(0, now-max(last,stints[-1]["start"])) / source["pace"])
-            cars.append(dict(no=source["no"], team=source["team"], category=source["category"], laps=lap_count,
+            category = source["category"]
+            class_starts[category] = class_starts.get(category, 0) + 1
+            cars.append(dict(no=source["no"], team=source["team"], category=category, laps=lap_count,
                              lapTimes=source["lapTimes"][:lap_count], pits=pits, stints=stints,
-                             driver=stints[-1]["driver"], last=last, progress=progress, inPits=in_pits))
+                             driver=stints[-1]["driver"], last=last, progress=progress, inPits=in_pits,
+                             startPos=index + 1, startClassPos=class_starts[category]))
 
         def gap(car, reference):
             laps = reference["laps"] - car["laps"]
             return f"{laps} lap" + ("s" if laps != 1 else "") if laps else round(max(0, car["last"]-reference["last"]), 1)
+
+        def rank_at(moment):
+            ranked = []
+            for car in cars:
+                done = [lap for lap in car["lapTimes"] if lap["time"] <= moment]
+                last = done[-1]["time"] if done else 0
+                ranked.append((car, len(done), last))
+            ranked.sort(key=lambda item: (-item[1], item[2], item[0]["no"]))
+            overall, class_rank, seen = {}, {}, {}
+            for index, (car, _laps, _last) in enumerate(ranked):
+                overall[car["no"]] = index + 1
+                category = car["category"]
+                seen[category] = seen.get(category, 0) + 1
+                class_rank[car["no"]] = seen[category]
+            return overall, class_rank
+
+        at_start = {}
+        for car in cars:
+            moment = car["stints"][-1]["start"] if car["stints"] else 0
+            if moment not in at_start:
+                at_start[moment] = rank_at(moment)
+            overall, class_rank = at_start[moment]
+            car["stintPos"] = overall[car["no"]]
+            car["stintClassPos"] = class_rank[car["no"]]
 
         cars.sort(key=lambda c:(-c["laps"], c["last"], c["no"]))
         classes = {}
