@@ -262,7 +262,8 @@ class TimingSession:
         for no, history in by_car.items():
             meta = self.enrolled.get(no, {})
             car = {"no":no,"team":meta.get("team") or f"Car #{no}", "category":meta.get("category"),"pits":[],
-                   "lapTimes":[],"stints":[],"laps":0,"pos":None,"classPos":None,"line":None}
+                   "lapTimes":[],"stints":[],"laps":0,"pos":None,"classPos":None,"startPos":None,
+                   "startClassPos":None,"line":None}
             driver = meta.get("solo")
             stint = {"start":0,"driver":driver}
             laps = {}
@@ -287,9 +288,16 @@ class TimingSession:
                 if passing["lap"] is not None:
                     car["laps"] = max(car["laps"],passing["lap"])
                 if passing["pos"] is not None and 0 <= passing["pos"] < 999:
+                    if car["startPos"] is None:
+                        car["startPos"] = passing["pos"]
                     car["pos"] = passing["pos"]
                 if passing["classPos"] is not None and 0 <= passing["classPos"] < 999:
+                    if car["startClassPos"] is None:
+                        car["startClassPos"] = passing["classPos"]
                     car["classPos"] = passing["classPos"]
+                if stint.get("pos") is None and car["pos"] is not None:
+                    stint["pos"] = car["pos"]
+                    stint["classPos"] = car["classPos"]
                 if passing["seconds"] and passing["lap"] is not None and passing["lap"] > 0:
                     lap_flag = next((term["label"] for term in reversed(neutralizations) if term["from"] <= now < term["to"]),None)
                     laps[passing["lap"]] = {"no":passing["lap"],"time":now,"seconds":passing["seconds"],"driver":driver,
@@ -298,6 +306,8 @@ class TimingSession:
                 car["last"] = (position,passing["stamp"],passing["loop"])
             car["lapTimes"] = sorted(laps.values(),key=lambda lap:lap["time"])
             car["driver"] = driver
+            car["stintPos"] = stint.get("pos")
+            car["stintClassPos"] = stint.get("classPos")
             car["stints"].append(stint)
             cars.append(car)
         cars.sort(key=lambda c:(c["pos"] is None, c["pos"] if c["pos"] is not None else 0,-c["laps"],c["no"]))
