@@ -19,17 +19,24 @@ body.stale .readout{opacity:.38}
 .top{display:flex;align-items:center;gap:16px;padding:10px 18px;border-bottom:1px solid var(--line)}
 .brand{margin:0;display:flex;align-items:center;gap:.45em;font-weight:800;letter-spacing:.08em;text-transform:uppercase;font-size:1rem}
 .brand .ico{width:1.35rem;height:1.35rem;color:var(--accent)}
-#session-name{margin:0;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.views{display:flex;gap:8px}
-.views button{display:inline-flex;align-items:center;gap:.4em;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
-.views button .ico{width:1.15rem;height:1.15rem}
-.views button:hover:not([aria-pressed="true"]){border-color:var(--accent)}
+.views{display:flex;gap:8px;margin-left:auto}
+.views button,.full{display:inline-flex;align-items:center;gap:.4em;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
+.views button .ico,.full .ico{width:1.15rem;height:1.15rem}
+.views button:hover:not([aria-pressed="true"]),.full:hover{border-color:var(--accent)}
 .views button[aria-pressed="true"]{background:var(--accent);color:#052631;border-color:var(--accent)}
-.views button:focus-visible,.desk:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+.views button:focus-visible,.desk:focus-visible,.full:focus-visible{outline:3px solid var(--text);outline-offset:3px}
 #feed-status{margin:0;min-width:12ch;text-align:right;color:var(--muted);font-weight:700}
 #feed-status[data-state="wait"],#feed-status[data-state="stale"],#feed-status[data-state="off"]{color:var(--warn)}
 .desk{display:inline-flex;align-items:center;min-height:44px;color:var(--muted);font-size:.95rem;text-underline-offset:3px}
 .desk:hover{color:var(--text)}
+.race-bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 18px;align-items:end;padding:12px 12px 0}
+.race-bar .kicker{margin:0}
+#active-session{margin:2px 0 0;font-weight:800;font-size:clamp(1.35rem,2.2vw,1.9rem);line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.race-clock{margin:0;text-align:right;font-weight:800;font-size:clamp(1.15rem,1.8vw,1.5rem);color:var(--muted);font-variant-numeric:tabular-nums}
+.race-progress{grid-column:1 / -1;width:100%;height:16px;border:0;border-radius:999px;overflow:hidden;background:#14303c;appearance:none}
+.race-progress::-webkit-progress-bar{background:#14303c;border-radius:999px}
+.race-progress::-webkit-progress-value{background:var(--accent);border-radius:999px}
+.race-progress::-moz-progress-bar{background:var(--accent);border-radius:999px}
 .status-strip{display:grid;grid-template-columns:1.15fr .95fr 1.25fr;gap:12px;padding:12px 12px 0}
 .status-cell{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 16px;min-width:0}
 .status-value{margin:2px 0 0;display:flex;align-items:center;gap:.35em;font-weight:800;font-size:clamp(2rem,4.2vw,3.6rem);line-height:.95}
@@ -37,6 +44,9 @@ body.stale .readout{opacity:.38}
 .status-sub{margin:4px 0 0;color:var(--muted);font-size:clamp(1rem,1.4vw,1.25rem);font-weight:700}
 #track-status{background:#14362a;color:#d9ffe8;border-color:transparent}
 #flag-banner[data-state="SC"] #track-status,#flag-banner[data-state="FCY"] #track-status,#flag-banner[data-state="Code 60"] #track-status{background:var(--warn);color:#1a1204}
+#flag-banner[data-state="SC"] #track-status{animation:sc-status 1s steps(2,end) infinite}
+@keyframes sc-status{50%{background:#241c09;color:var(--warn)}}
+@media (prefers-reduced-motion:reduce){#flag-banner[data-state="SC"] #track-status{animation:none}}
 #flag-banner[data-state="Red"] #track-status{background:#ff6b6b;color:#1a0606}
 #flag-banner[data-state="Finished"] #track-status,#flag-banner[data-state="none"] #track-status{background:#1c2c36;color:var(--text)}
 #track-status .kicker,#track-status .status-sub{color:inherit;opacity:.82}
@@ -96,9 +106,32 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 .kicker .ico{width:1.2em;height:1.2em;color:var(--accent)}
 .hero{margin:4px 0 0;font-weight:800;font-size:clamp(3rem,min(7vw,16vh),6.5rem);line-height:.9}
 .sub{margin:0;font-size:clamp(1.2rem,1.8vw,1.6rem);color:var(--muted)}
-.board-grid > .card > .hero{font-size:clamp(3.4rem,min(6.2vw,14vh),5.8rem)}
+.board-grid > .card:has(.pos-row){container-type:inline-size;container-name:pos}
+.board-grid > .card:has(.pos-row) > .kicker{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-grid > .card .hero{font-size:clamp(3.4rem,min(6.2vw,14vh),5.8rem)}
+.pos-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:clamp(8px,3cqi,16px);min-width:0}
+.pos-main{min-width:0}
+.pos-main .hero{margin:0}
+.board-grid > .card .pos-main .hero{font-size:clamp(2.2rem,22cqi,5.8rem)}
+.places{display:flex;flex-direction:column;align-items:flex-start;gap:6px;flex:1 1 8.5rem;min-width:min(100%,8.5rem)}
+.places .delta{font-size:clamp(1.05rem,8cqi,2.2rem);white-space:nowrap}
+.places .sub{font-size:clamp(.85rem,4.2cqi,1.25rem);letter-spacing:0;white-space:nowrap}
+.near{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:4px;min-width:0}
+.near p{margin:0;display:flex;align-items:baseline;gap:8px;min-width:0;font-weight:700;font-size:clamp(.95rem,1.25vw,1.15rem);line-height:1.2}
+.near .near-pos{flex:none;width:3.4ch;color:var(--muted);font-variant-numeric:tabular-nums}
+.near .near-no{flex:none}
+.near .near-who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-weight:650}
+.near .near-gap{flex:none;margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.near p[data-us="true"]{color:var(--accent)}
+.near p[data-us="true"] .near-pos,.near p[data-us="true"] .near-who,.near p[data-us="true"] .near-gap{color:var(--accent)}
+@container pos (max-width:280px){
+  .pos-row{align-items:flex-start}
+  .places{align-items:flex-start}
+  .places .place{justify-content:flex-start}
+}
 .place{display:flex;align-items:baseline;gap:12px;margin-top:8px}
 .place + .place{margin-top:4px}
+.places .place,.places .place + .place{margin-top:0}
 .delta{margin:0;display:flex;align-items:center;gap:.25em;font-weight:800;font-size:clamp(1.7rem,3vw,2.6rem);line-height:1}
 .delta .ico{width:.85em;height:.85em}
 .delta[data-sign="gain"]{color:var(--gain)}
@@ -116,7 +149,10 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 .rival-trend[data-sign="gain"]{color:var(--gain)}
 .rival-trend[data-sign="loss"]{color:var(--loss)}
 .rival-pits[data-where="pit"]{color:var(--warn)}
-#pit-card{grid-column:1 / -1}
+.pit-row{grid-column:1 / -1;display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,280px);gap:12px;align-items:stretch}
+.pit-row #pit-card{grid-column:auto;min-width:0}
+#stop-count-card{display:flex;flex-direction:column}
+#stop-count-card .stop-count{flex:1;justify-content:center;margin-top:0}
 #pit-card[data-state="exit"],#pit-card[data-state="overdue"]{border-color:var(--warn)}
 .pit-line{display:flex;align-items:flex-end;justify-content:space-between;gap:28px}
 #pit-card:has(#pit-time[hidden]) .pit-line{align-items:flex-start}
@@ -143,9 +179,19 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 .chip-jobs{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px 14px;margin-left:4px;padding-left:10px;border-left:1px solid var(--line)}
 .chip-jobs > span{display:inline-flex;align-items:center;gap:4px;color:var(--warn);font-size:clamp(.95rem,1.25vw,1.15rem);font-weight:800;letter-spacing:.06em;text-transform:uppercase;line-height:1;white-space:nowrap}
 #stop-chip .chip-jobs .ico{width:1.45rem;height:1.45rem;color:var(--warn)}
+#stop-jobs{animation:jobs-far 2.4s ease-in-out infinite}
+#stop-jobs[data-urge="ready"]{animation:jobs-mid 1.6s ease-in-out infinite}
+#stop-jobs[data-urge="standby"]{animation:jobs-near 1s ease-in-out infinite}
+#stop-jobs[data-urge="now"]{animation:jobs-now 1s steps(2,end) infinite}
+@keyframes jobs-far{50%{opacity:.6}}
+@keyframes jobs-mid{50%{opacity:.4}}
+@keyframes jobs-near{50%{opacity:.25}}
+@keyframes jobs-now{50%{opacity:.15}}
+@media (prefers-reduced-motion:reduce){#stop-jobs,#stop-jobs[data-urge]{animation:none}}
 #next-chip{margin-left:auto;background:transparent;border-width:0;padding:0;color:var(--muted);gap:6px 8px}
 #next-chip .kicker,#next-chip .chip-tag,#next-chip[data-kind] .ico,#next-chip[data-kind] strong{color:var(--muted)}
 #next-chip .ico{width:1.15rem;height:1.15rem}
+#next-chip .chip-jobs .ico{width:1.45rem;height:1.45rem;color:var(--warn)}
 #next-chip strong{font-size:clamp(1.05rem,1.5vw,1.35rem);font-weight:700}
 #next-chip .chip-tag{border-color:transparent;background:transparent;padding:0}
 .chip-info,.chip-tag{font-size:clamp(.95rem,1.25vw,1.15rem);font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:1;white-space:nowrap}
@@ -153,12 +199,37 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 .chip-tag{padding:.2em .6em;border-radius:999px;border:1px solid var(--line);color:var(--text)}
 .pit-message{margin:8px 0 0;color:var(--muted);font-size:clamp(1rem,1.35vw,1.2rem);line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .facts{grid-column:1 / -1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+.stop-count{display:flex;flex-direction:column;justify-content:center;gap:10px;margin-top:8px}
+.stop-count p{margin:0;display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.stop-count strong{font-size:clamp(1.7rem,2.3vw,2.4rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+#long-stops{color:var(--warn)}
+#short-stops{color:var(--accent)}
 .facts .hero{font-size:clamp(2rem,2.8vw,3.2rem)}
 .pit-gap{margin:6px 0 0;font-weight:800;font-size:clamp(1.15rem,1.7vw,1.55rem);line-height:1.15}
 .pit-gap[data-sign="gain"]{color:var(--gain)}
 .pit-gap[data-sign="loss"]{color:var(--loss)}
 .pit-gap[data-sign="even"]{color:var(--muted)}
 #penalty-card[data-state="penalty"]{border-color:var(--loss)}
+.lap-gap{margin:6px 0 0;font-weight:800;font-size:clamp(1.15rem,1.7vw,1.55rem);line-height:1.15}
+.lap-gap[data-sign="loss"]{color:#ff5a5a}
+.lap-gap[data-sign="close"]{color:var(--warn)}
+.lap-gap[data-sign="best"]{color:#c084fc}
+.lap-gap[data-sign="even"]{color:var(--muted)}
+#last-lap-card[data-lap="slow"]{border-color:#ff5a5a}
+#last-lap-card[data-lap="close"]{border-color:var(--warn)}
+#last-lap-card[data-lap="best"]{border-color:#c084fc}
+#car-best-card{border-color:#c084fc}
+#car-best{color:#c084fc}
+#stint-best-card[data-lap="slow"]{border-color:#ff5a5a}
+#stint-best-card[data-lap="close"]{border-color:var(--warn)}
+#stint-best-card[data-lap="best"]{border-color:#c084fc}
+#last-lap-card.lap-flash[data-lap="slow"]{animation:lap-slow 1s steps(2,end) 3}
+#last-lap-card.lap-flash[data-lap="close"]{animation:lap-close 1s steps(2,end) 3}
+#last-lap-card.lap-flash[data-lap="best"]{animation:lap-best 1s steps(2,end) 3}
+@keyframes lap-slow{50%{border-color:var(--line)}}
+@keyframes lap-close{50%{border-color:var(--line)}}
+@keyframes lap-best{50%{border-color:var(--line)}}
+@media (prefers-reduced-motion:reduce){#last-lap-card.lap-flash{animation:none}}
 .penalty-list{display:flex;flex-direction:column;gap:8px;margin-top:8px;min-height:0}
 .penalty-list p{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
 .penalty-list strong{font-size:clamp(1.25rem,1.8vw,1.6rem);line-height:1.1}
@@ -225,8 +296,10 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
   .board-grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr)}
 }
 @media (max-height:860px) and (min-width:1101px){
-  .board-grid > .card > .hero{font-size:clamp(2.2rem,7vh,3.6rem)}
+  .board-grid > .card .hero{font-size:clamp(2.2rem,7vh,3.6rem)}
+  .board-grid > .card .pos-main .hero{font-size:clamp(2rem,min(18cqi,7vh),3.6rem)}
   .delta{font-size:clamp(1.25rem,3.4vh,1.8rem)}
+  .places .delta{font-size:clamp(1rem,min(6cqi,3.4vh),1.8rem)}
   .place{margin-top:4px}
   .place + .place{margin-top:2px}
   .rival .no{font-size:clamp(1.7rem,4.2vh,2.6rem)}
@@ -234,19 +307,24 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
   #pit-time{font-size:clamp(2.6rem,7vh,4.2rem)}
   .card{padding:12px 14px}
   .facts .hero{font-size:clamp(1.6rem,3.2vh,2.4rem)}
+  .stop-count strong{font-size:clamp(1.35rem,2.8vh,1.9rem)}
 }
 @media (max-width:1100px){
   html,body{height:auto;min-height:100%}
   main{display:block}
   .screen,#car-view{height:auto}
   .board-grid{flex:none;height:auto;grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:max-content}
-  #rival-card,#pit-card,.facts{grid-column:auto;grid-row:auto}
+  #rival-card,.pit-row,.facts{grid-column:auto;grid-row:auto}
+  .pit-row{grid-template-columns:1fr}
   #rival-card{flex-direction:column}
   .rival-split{width:auto;height:1px;margin:8px 0}
   .facts{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
   .status-strip{grid-template-columns:1fr}
   .top,.identity{flex-wrap:wrap}
-  .brand,#session-name{flex:1 0 100%}
+  .brand{flex:1 0 100%}
+  .views{margin-left:0}
+  .race-bar{grid-template-columns:1fr}
+  .race-clock{text-align:left}
   #feed-status{min-width:0;text-align:left}
   #car-state{margin-left:0}
   .identity:has(#car-state[data-where="track"]) #car-driver{flex:1 0 100%}
@@ -282,16 +360,26 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 <symbol id="i-brake" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.6" fill="none" stroke="currentColor" stroke-width="2"/><rect x="1.5" y="8.7" width="5" height="6.6" rx="1.3" fill="currentColor"/><rect x="17.5" y="8.7" width="5" height="6.6" rx="1.3" fill="currentColor"/></symbol>
 <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a3.2 3.2 0 0 0-4 4L5 16.1 7.9 19l5.7-5.7a3.2 3.2 0 0 0 4.1-4.1L15.2 11.7 12.3 8.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
 <symbol id="i-penalty" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 8v5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="16.2" r="1" fill="currentColor"/></symbol>
+<symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+<symbol id="i-exit-full" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
 </svg>
 <header class="top">
 <p class="brand"><svg class="ico" aria-hidden="true"><use href="#i-flag"></use></svg>Pit TV <span id="workspace-label"></span></p>
-<p id="session-name"></p>
 <nav class="views" aria-label="Pit TV views">
 <button type="button" id="tab-car" aria-pressed="true"><svg class="ico" aria-hidden="true"><use href="#i-car"></use></svg>Board 1</button>
 </nav>
 <p id="feed-status" role="status" data-state="wait">Connecting</p>
+<button type="button" class="full" id="full-screen"><svg class="ico" aria-hidden="true"><use id="full-screen-icon" href="#i-full"></use></svg><span id="full-screen-label">Full screen</span></button>
 <a class="desk" id="desk" href="">Engineer desk</a>
 </header>
+<div class="race-bar">
+<div>
+<p class="kicker">Active session</p>
+<p id="active-session">Waiting for timing</p>
+</div>
+<p class="race-clock" id="race-progress-clock">—</p>
+<progress class="race-progress" id="race-progress" aria-label="Race progress" max="1" value="0" hidden></progress>
+</div>
 <div class="status-strip" id="flag-banner" data-state="none">
 <div class="status-cell">
 <p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-clock"></use></svg>Time remaining</p>
@@ -325,8 +413,12 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 <div class="board-grid">
 <article class="card readout">
 <p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-bars"></use></svg>Overall</p>
+<div class="pos-row">
+<div class="pos-main">
 <p class="hero" id="overall-pos">—</p>
 <p class="sub" id="overall-of"></p>
+</div>
+<div class="places">
 <div class="place">
 <p class="delta" id="overall-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="overall-arrow" href="#i-hold"></use></svg><span id="overall-delta-value">—</span></p>
 <p class="sub delta-caption">From start</p>
@@ -335,11 +427,18 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 <p class="delta" id="overall-stint-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="overall-stint-arrow" href="#i-hold"></use></svg><span id="overall-stint-value">—</span></p>
 <p class="sub">This stint</p>
 </div>
+</div>
+</div>
+<div class="near" id="overall-near" aria-label="Closest overall"></div>
 </article>
 <article class="card readout">
 <p class="kicker" id="class-name"><svg class="ico" aria-hidden="true"><use href="#i-class"></use></svg><span id="class-name-text">Class</span></p>
+<div class="pos-row">
+<div class="pos-main">
 <p class="hero" id="class-pos">—</p>
 <p class="sub" id="class-of"></p>
+</div>
+<div class="places">
 <div class="place">
 <p class="delta" id="class-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="class-arrow" href="#i-hold"></use></svg><span id="class-delta-value">—</span></p>
 <p class="sub delta-caption">From start</p>
@@ -348,6 +447,9 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 <p class="delta" id="class-stint-delta" data-sign="even"><svg class="ico" aria-hidden="true"><use id="class-stint-arrow" href="#i-hold"></use></svg><span id="class-stint-value">—</span></p>
 <p class="sub">This stint</p>
 </div>
+</div>
+</div>
+<div class="near" id="class-near" aria-label="Closest in class"></div>
 </article>
 <article class="card readout" id="rival-card">
 <div class="rival">
@@ -374,6 +476,7 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 </div>
 </div>
 </article>
+<div class="pit-row">
 <article class="card readout" id="pit-card" data-state="none">
 <div class="pit-line">
 <div>
@@ -389,14 +492,16 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 </div>
 <div class="stop-types">
 <p class="stop-chip" id="stop-chip" data-kind="none"><svg class="ico" aria-hidden="true"><use id="stop-icon" href="#i-short"></use></svg><span class="kicker" id="stop-kicker">Stint</span><strong id="stop-class">—</strong><span class="chip-info">Current stint</span><span class="chip-jobs" id="stop-jobs" hidden><span id="stop-tyres" hidden><svg class="ico" aria-hidden="true"><use href="#i-tyre"></use></svg>Replace tyres</span><span id="stop-brakes" hidden><svg class="ico" aria-hidden="true"><use href="#i-brake"></use></svg>Replace brake pads</span><span id="stop-extra" hidden><svg class="ico" aria-hidden="true"><use href="#i-wrench"></use></svg>Extra work</span></span></p>
-<p class="stop-chip" id="next-chip" data-kind="none"><svg class="ico" aria-hidden="true"><use id="next-icon" href="#i-short"></use></svg><span class="kicker" id="next-kicker">Stint</span><strong id="next-class">—</strong><span class="chip-tag">Next stint</span></p>
+<p class="stop-chip" id="next-chip" data-kind="none"><svg class="ico" aria-hidden="true"><use id="next-icon" href="#i-short"></use></svg><span class="kicker" id="next-kicker">Stint</span><strong id="next-class">—</strong><span class="chip-tag">Next stint</span><span class="chip-jobs" id="next-jobs" hidden><span id="next-tyres" hidden><svg class="ico" aria-hidden="true"><use href="#i-tyre"></use></svg>Replace tyres</span><span id="next-brakes" hidden><svg class="ico" aria-hidden="true"><use href="#i-brake"></use></svg>Replace brake pads</span><span id="next-extra" hidden><svg class="ico" aria-hidden="true"><use href="#i-wrench"></use></svg>Extra work</span></span></p>
 </div>
 <p id="pit-message" class="pit-message" hidden></p>
 </article>
+<article class="card readout" id="stop-count-card"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-garage"></use></svg>Pit stops</p><div class="stop-count"><p><span class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-long"></use></svg>Long</span><strong id="long-stops">—</strong></p><p><span class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-short"></use></svg>Short</span><strong id="short-stops">—</strong></p></div></article>
+</div>
 <div class="facts">
-<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-lap"></use></svg>Last lap</p><p class="hero" id="last-lap">—</p></article>
-<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>Car best</p><p class="hero" id="car-best">—</p><p class="fact-driver"><svg class="ico" aria-hidden="true"><use href="#i-helmet"></use></svg><span id="car-best-driver">—</span></p></article>
-<article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>This driver's best</p><p class="hero" id="driver-best">—</p></article>
+<article class="card readout" id="car-best-card"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>Car best</p><p class="hero" id="car-best">—</p><p class="fact-driver"><svg class="ico" aria-hidden="true"><use href="#i-helmet"></use></svg><span id="car-best-driver">—</span></p></article>
+<article class="card readout" id="last-lap-card" data-lap=""><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-lap"></use></svg>Last lap</p><p class="hero" id="last-lap">—</p><p class="lap-gap" id="last-lap-gap" data-sign="even">—</p></article>
+<article class="card readout" id="stint-best-card" data-lap=""><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-best"></use></svg>This stint best</p><p class="hero" id="stint-best">—</p><p class="lap-gap" id="stint-best-gap" data-sign="even">—</p></article>
 <article class="card readout"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-stint"></use></svg><span id="stint-kicker">This stint</span></p><p class="hero" id="stint-time">—</p></article>
 <article class="card readout" id="penalty-card" data-state="clear"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-penalty"></use></svg>Stint penalties</p><div class="penalty-list" id="penalty-list"><p class="penalty-empty">None</p></div></article>
 <article class="card readout" id="last-pit-card"><p class="kicker"><svg class="ico" aria-hidden="true"><use href="#i-garage"></use></svg>Last pit</p><p class="hero" id="last-pit-time">—</p><p class="pit-gap" id="last-pit-gap" data-sign="even">—</p></article>

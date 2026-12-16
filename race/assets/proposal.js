@@ -407,6 +407,9 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
     stopClass:stopClass(currentStint),
     nextClass:nextStint ? stopClass(nextStint) || 'finish' : '',
     service:stopService(currentStint?.stop),
+    nextService:stopService(nextStint?.stop),
+    shortDone:proposal.short, longDone:proposal.long,
+    shortPlanned:Number(resolved.shortCount), longPlanned:Number(resolved.longCount),
     pitTarget:Number.isFinite(currentStint?.stop?.total) ? currentStint.stop.total : null,
     window:currentPitWindow(resolved,proposal,inPits),
   };

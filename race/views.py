@@ -29,10 +29,10 @@ SHARED = frozenset({
     "portimao-248-ballast-v1", "portimao-alternative-plan-v1",
     "portimao-tracker-event-v1", "portimao-248-pit-box-to-exit",
 })
-DASHBOARD = (BASE / "race/assets/dashboard.html").read_text(encoding="utf-8")
+DASHBOARD = (BASE / "race/assets/dashboard.html").read_text(encoding="utf-8")  # dashboard polish
 STORAGE_SCRIPT = (BASE / "race/assets/storage.js").read_text(encoding="utf-8")
-PROPOSAL_SCRIPT = (BASE / "race/assets/proposal.js").read_text(encoding="utf-8")
-BOARD_SCRIPT = (BASE / "race/assets/board.js").read_text(encoding="utf-8")  # pit TV current driver without icon
+PROPOSAL_SCRIPT = (BASE / "race/assets/proposal.js").read_text(encoding="utf-8")  # pit stop counts
+BOARD_SCRIPT = (BASE / "race/assets/board.js").read_text(encoding="utf-8")  # standings gap
 REPLAY = PortimaoReplay()
 
 

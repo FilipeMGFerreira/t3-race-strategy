@@ -11,6 +11,8 @@
   let stale = false;
   let lastFlag = '';
   let liveDriver = '';
+  let seenLapCar = '';
+  let seenLapKey = '';
   let gapMemory = {ahead:{car:null, value:null}, behind:{car:null, value:null}};
   let seenNotices = null;
   let noticeSession = null;
@@ -63,15 +65,32 @@
     $(chipId).dataset.kind = kind || 'none';
     setIcon(iconId, kind === 'long' ? 'i-long' : kind === 'finish' ? 'i-chequer' : 'i-short');
   }
-  function paintStopJobs(service) {
+  function paintJobFlags(tyreId, brakeId, extraId, rootId, service) {
     const jobs = service || [];
     const tyres = jobs.includes('Tyres');
     const pads = jobs.includes('Brake pads');
     const extra = jobs.includes('Extra');
-    $('stop-tyres').hidden = !tyres;
-    $('stop-brakes').hidden = !pads;
-    $('stop-extra').hidden = !extra;
-    $('stop-jobs').hidden = !(tyres || pads || extra);
+    $(tyreId).hidden = !tyres;
+    $(brakeId).hidden = !pads;
+    $(extraId).hidden = !extra;
+    $(rootId).hidden = !(tyres || pads || extra);
+  }
+  function paintStopJobs(service) {
+    paintJobFlags('stop-tyres', 'stop-brakes', 'stop-extra', 'stop-jobs', service);
+  }
+  function paintNextJobs(service) {
+    paintJobFlags('next-tyres', 'next-brakes', 'next-extra', 'next-jobs', service);
+  }
+  function paintStopCounts(call) {
+    const pair = (done, planned) => (Number.isFinite(done) ? done : 0) + ' / ' + (Number.isFinite(planned) ? planned : '—');
+    text('long-stops', pair(call?.longDone, call?.longPlanned));
+    text('short-stops', pair(call?.shortDone, call?.shortPlanned));
+  }
+  function paintJobsBlink(left, hot) {
+    const jobs = $('stop-jobs');
+    if (jobs.hidden) return;
+    const urge = hot || (Number.isFinite(left) && left <= 30) ? 'now' : serviceUrge(left);
+    if (jobs.dataset.urge !== urge) jobs.dataset.urge = urge;
   }
   function readJson(key) {
     try { return JSON.parse(sections[key]?.value ?? 'null'); }
@@ -362,11 +381,19 @@
   function lastLap(car) {
     return [...(car.lapTimes || [])].reverse().find(lap => Number.isFinite(lap.seconds)) || null;
   }
-  function driverBest(car) {
-    const name = car.driver;
-    const laps = (car.lapTimes || []).filter(lap => lap.condition !== 'Pit lap' && lap.driver === name && Number.isFinite(lap.seconds));
-    if (!laps.length) return null;
-    return Math.min(...laps.map(lap => lap.seconds));
+  function stintBest(car) {
+    const stint = car.stints?.at(-1);
+    if (!stint) return null;
+    const start = Number.isFinite(stint.start) ? stint.start : 0;
+    const end = Number.isFinite(stint.exit) ? stint.exit : Number.isFinite(stint.entry) ? stint.entry : Infinity;
+    let best = null;
+    for (const lap of car.lapTimes || []) {
+      if (lap.condition === 'Pit lap' || !Number.isFinite(lap.seconds)) continue;
+      const at = Number(lap.time);
+      if (Number.isFinite(at) ? at <= start || at > end : lap.driver !== stint.driver) continue;
+      if (best == null || lap.seconds < best) best = lap.seconds;
+    }
+    return best;
   }
   function carBest(car) {
     const laps = (car.lapTimes || []).filter(lap => lap.condition !== 'Pit lap' && Number.isFinite(lap.seconds));
@@ -429,6 +456,42 @@
     text('window-value', clock(window.earliest - elapsed));
     text('window-detail', 'Opens ' + clock(window.earliest) + ' · closes ' + clock(window.latest));
   }
+  function nearWindow(list, index) {
+    if (index < 0 || !list.length) return [];
+    const count = Math.min(3, list.length);
+    let start = Math.max(0, index - 1);
+    if (start + count > list.length) start = Math.max(0, list.length - count);
+    return list.slice(start, start + count).map((car, offset) => ({car, place: start + offset + 1}));
+  }
+  function standingsGap(value) {
+    if (value == null || value === 0) return '—';
+    if (typeof value === 'string') return '+' + value;
+    if (!Number.isFinite(value)) return '—';
+    return '+' + value.toFixed(1) + 's';
+  }
+  function paintNear(id, list, index) {
+    const root = $(id);
+    root.replaceChildren();
+    const leader = list[0];
+    for (const row of nearWindow(list, index)) {
+      const line = document.createElement('p');
+      if (row.car.no === teamCar) line.dataset.us = 'true';
+      const pos = document.createElement('span');
+      pos.className = 'near-pos';
+      pos.textContent = 'P' + row.place;
+      const no = document.createElement('span');
+      no.className = 'near-no';
+      no.textContent = '#' + row.car.no;
+      const who = document.createElement('span');
+      who.className = 'near-who';
+      who.textContent = row.car.team || row.car.driver || '—';
+      const gap = document.createElement('span');
+      gap.className = 'near-gap';
+      gap.textContent = standingsGap(classificationGap(row.car, leader, list));
+      line.append(pos, no, who, gap);
+      root.append(line);
+    }
+  }
   function paintRival(role, car, gap, chasing, emptyTeam) {
     text(role + '-label', role === 'ahead' ? 'Next in class' : 'Car behind');
     if (!car) {
@@ -483,6 +546,8 @@
     const stintClass = ours && Number.isFinite(ours.stintClassPos) && classIndex >= 0 ? ours.stintClassPos - (classIndex + 1) : null;
     paintDelta('overall-stint-delta', 'overall-stint-value', 'overall-stint-arrow', stintOverall);
     paintDelta('class-stint-delta', 'class-stint-value', 'class-stint-arrow', stintClass);
+    paintNear('overall-near', cars, overallIndex);
+    paintNear('class-near', inClass, classIndex);
     const deltaCaption = boot.source === 'simulation' ? 'From start' : 'Since first classification';
     for (const node of document.querySelectorAll('.delta-caption')) node.textContent = deltaCaption;
     const ahead = classIndex > 0 ? inClass[classIndex - 1] : null;
@@ -490,10 +555,14 @@
     paintRival('ahead', ahead, ahead ? classificationGap(ours, ahead, inClass) : null, true, ours ? 'Class lead' : 'Waiting for the car');
     paintRival('behind', behind, behind ? classificationGap(behind, ours, inClass) : null, false, 'No car behind');
     const lap = ours ? lastLap(ours) : null;
-    const best = ours ? driverBest(ours) : null;
+    const stint = ours ? stintBest(ours) : null;
     const record = ours ? carBest(ours) : null;
+    const sessionBest = sessionBestSeconds(cars);
     text('last-lap', lap ? lapClock(lap.seconds) : '—');
-    text('driver-best', best ? lapClock(best) : '—');
+    paintLastLap(ours, lap, cars, sessionBest);
+    text('stint-best', Number.isFinite(stint) ? lapClock(stint) : '—');
+    paintLapGap('stint-best-gap', stint, sessionBest);
+    $('stint-best-card').dataset.lap = lapMark(stint, sessionBest);
     text('car-best', record ? lapClock(record.seconds) : '—');
     text('car-best-driver', record?.driver || '—');
     text('stint-time', ours ? clock(stintSeconds(ours, elapsed)) : '—');
@@ -518,6 +587,9 @@
     pit.dataset.state = call.state;
     paintStop('stop-chip', 'stop-icon', 'stop-class', call.stopClass);
     paintStopJobs(call.service);
+    paintNextJobs(call.nextService);
+    paintJobsBlink(call.timeLeft, inPits(ours));
+    paintStopCounts(call);
     paintStop('next-chip', 'next-icon', 'next-class', call.nextClass);
     text('stop-kicker', Number.isInteger(call.stint) ? 'Stint ' + call.stint : 'Stint');
     text('next-kicker', Number.isInteger(call.nextStint) ? 'Stint ' + call.nextStint : 'Stint');
@@ -585,6 +657,7 @@
   }
   function paintServiceTick(left) {
     const banner = $('service-banner');
+    paintJobsBlink(left, banner.dataset.lock === 'now');
     if (banner.hidden || !Number.isFinite(left)) return;
     text('svc-clock', clock(Math.abs(left)));
     const urge = banner.dataset.lock === 'now' ? 'now' : serviceUrge(left);
@@ -636,7 +709,6 @@
       document.body.classList.add('flag-flash');
     }
     lastFlag = flag;
-    text('session-name', timing?.name || boot.name);
     text('car-no', '#' + teamCar);
     text('car-team', ours?.team || 'Waiting for timing');
     text('car-driver-name', ours?.driver || '—');
@@ -644,6 +716,7 @@
     const remaining = Number.isFinite(timing?.remaining) ? timing.remaining
       : Number.isFinite(plannedRemaining) ? Math.max(0, plannedRemaining - elapsed) : null;
     text('remaining-text', Number.isFinite(remaining) ? clock(remaining) : '—');
+    paintRaceProgress(elapsed, remaining, plannedRemaining);
     document.body.classList.toggle('stale', stale);
     setFeed(stale ? 'Timing delayed' : (timing?.status || 'Live'), stale ? 'stale' : 'live');
     document.title = boot.name + ' · Pit TV · #' + teamCar;
@@ -652,6 +725,77 @@
     paintNotices(timing?.messages);
     fitDriverName();
     noteDriverArrival();
+  }
+  function sessionBestSeconds(cars, skip) {
+    let fastest = null;
+    for (const car of cars || []) {
+      for (const item of car.lapTimes || []) {
+        if (item === skip || item.condition === 'Pit lap' || !Number.isFinite(item.seconds)) continue;
+        if (fastest == null || item.seconds < fastest) fastest = item.seconds;
+      }
+    }
+    return fastest;
+  }
+  function lapMark(seconds, best) {
+    if (!Number.isFinite(seconds) || best == null) return '';
+    const delta = seconds - best;
+    if (delta <= 0.0005) return 'best';
+    if (delta <= 0.7) return 'close';
+    return 'slow';
+  }
+  function paintLapGap(id, seconds, best) {
+    const node = $(id);
+    const mark = lapMark(seconds, best);
+    if (!mark) {
+      node.dataset.sign = 'even';
+      text(id, '—');
+      return;
+    }
+    if (mark === 'best') {
+      node.dataset.sign = 'best';
+      text(id, 'Session best');
+      return;
+    }
+    node.dataset.sign = mark === 'close' ? 'close' : 'loss';
+    text(id, '+' + (seconds - best).toFixed(3));
+  }
+  function paintLastLap(car, lap, cars, best) {
+    const card = $('last-lap-card');
+    paintLapGap('last-lap-gap', lap?.seconds, best);
+    const mark = lapMark(lap?.seconds, best);
+    card.dataset.lap = mark;
+    const scope = (timing?.session || '') + ':' + teamCar;
+    const key = lap && Number.isFinite(lap.seconds) ? String(lap.time ?? lap.no ?? lap.seconds) : '';
+    if (scope !== seenLapCar) {
+      seenLapCar = scope;
+      seenLapKey = key;
+      card.classList.remove('lap-flash');
+      return;
+    }
+    if (!key || key === seenLapKey || lap.condition === 'Pit lap' || !mark) return;
+    seenLapKey = key;
+    card.classList.remove('lap-flash');
+    void card.offsetWidth;
+    card.classList.add('lap-flash');
+  }
+  function paintRaceProgress(elapsed, remaining, planned) {
+    text('active-session', timing?.name || boot.name || 'Waiting for timing');
+    const total = Number.isFinite(timing?.duration) ? timing.duration
+      : Number.isFinite(remaining) ? elapsed + remaining
+      : Number.isFinite(planned) ? planned : null;
+    const bar = $('race-progress');
+    const known = Number.isFinite(total) && total > 0 && Number.isFinite(elapsed);
+    bar.hidden = !known;
+    if (known) {
+      bar.max = total;
+      bar.value = Math.min(total, Math.max(0, elapsed));
+    }
+    const pct = known ? Math.min(100, Math.max(0, Math.round(elapsed / total * 100))) : null;
+    const parts = [];
+    if (Number.isFinite(elapsed) && timing) parts.push(clock(elapsed) + ' elapsed');
+    if (Number.isFinite(remaining)) parts.push(clock(remaining) + ' left');
+    if (pct != null) parts.push(pct + '%');
+    text('race-progress-clock', parts.join(' · ') || '—');
   }
   function noteDriverArrival() {
     const name = $('car-driver-name');
@@ -741,6 +885,18 @@
     if (event.target === event.currentTarget) closePitModal();
   };
   $('desk').href = boot.dashboardUrl;
+  function paintFullScreen() {
+    const on = document.fullscreenElement != null;
+    text('full-screen-label', on ? 'Exit full screen' : 'Full screen');
+    setIcon('full-screen-icon', on ? 'i-exit-full' : 'i-full');
+  }
+  const fullScreen = $('full-screen');
+  if (!document.fullscreenEnabled) fullScreen.hidden = true;
+  fullScreen.onclick = () => {
+    const next = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    next.catch(() => {});
+  };
+  document.addEventListener('fullscreenchange', paintFullScreen);
   showView(location.hash.slice(1));
   loadState().finally(() => {
     pollTiming();
