@@ -1,9 +1,11 @@
 {% extends "race/base.html" %}
+{% block title %}Invite · {{ space.name }} · T3 Racing{% endblock %}
 {% block content %}
-<p><a href="{% url 'workspaces' %}">Workspaces</a></p>
-<section><h1>Invite an engineer to {{ space.name }}</h1>
-{% if link %}<p>Copy this single-use link and share it with your engineer. It expires in 48 hours.</p>
+<section><h1>Invite someone to {{ space.name }}</h1>
+{% if link %}<p>Copy this single-use link. It expires in 48 hours. A driver invite creates an account only — associate that driver with this car’s strategy on People afterwards. A guest invite is view-only.</p>
 <input aria-label="Invitation link" readonly value="{{ link }}" style="width:95%">
-{% else %}<form method="post">{% csrf_token %}{{ form.as_p }}<button>Create invite link</button></form>{% endif %}
+{% else %}<form method="post">{% csrf_token %}{{ form.as_p }}
+<p class="muted">Engineers can edit strategy. Drivers attach to one car. Guests are viewers only.</p>
+<button>Create invite link</button></form>{% endif %}
 </section>
 {% endblock %}

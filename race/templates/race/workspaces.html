@@ -1,22 +1,180 @@
 {% extends "race/base.html" %}
 {% block title %}Workspaces · T3 Racing{% endblock %}
 {% block content %}
+<div class="section-head">
 <h1>Workspaces</h1>
-{% for member in memberships %}
-<section>
-<h2><a href="{% url 'dashboard' member.workspace_id %}">{{ member.workspace.name }}</a></h2>
-<p>#{{ member.workspace.car_number }} · {{ member.workspace.get_source_display }} · {{ member.get_role_display }}</p>
-<p><a href="{% url 'board' member.workspace_id %}">Pit TV</a></p>
-{% if member.role == "owner" %}
-<div class="row"><a href="{% url 'invite' member.workspace_id %}">Invite an engineer</a>
-{% if member.workspace.source == "simulation" %}
-<form method="post" action="{% url 'restart' member.workspace_id %}">{% csrf_token %}<button>Restart practice replay</button></form>
-{% endif %}</div>
+{% if can_create %}<button type="button" class="with-icon" data-open="add-workspace">{% include "race/action_icon.html" with icon="add" %}<span>Add workspace</span></button>{% endif %}
+</div>
+<p class="muted">{{ request.user.get_username }} · {{ role_label }}</p>
+{% if is_driver %}
+<p class="muted">Your home is the driver area. You can also open the desk read-only — you cannot edit strategy.</p>
+{% elif is_guest %}
+<p class="muted">You can open the desk and Pit TV to watch. You cannot edit strategy.</p>
 {% endif %}
+<div id="cars">
+{% for entry in entries %}
+<section data-theme="{{ entry.workspace.theme }}">
+<h2><a href="{% if entry.show_driver %}{{ entry.driver_url }}{% elif entry.show_desk %}{{ entry.desk_url }}{% else %}#{% endif %}">{{ entry.workspace.name }}</a></h2>
+<p class="car-meta"><span class="car-no">#{{ entry.workspace.car_number }}</span><span>{{ entry.workspace.get_source_display }}{% if entry.driver_label %} · {{ entry.driver_label }}{% endif %}</span><span class="theme-label">{{ entry.workspace.get_theme_display }}</span></p>
+<div class="card-actions">
+{% if entry.show_driver %}
+<a class="card-action" href="{{ entry.driver_url }}">{% include "race/action_icon.html" with icon="open" %}<span>Driver area</span></a>
+{% endif %}
+{% if entry.show_desk %}
+<a class="card-action" href="{{ entry.desk_url }}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.can_edit %}Open desk{% else %}View desk{% endif %}</span></a>
+{% endif %}
+{% if entry.show_pit %}
+<a class="card-action" href="{% url 'board' entry.workspace.id %}">{% include "race/action_icon.html" with icon="pit" %}<span>Pit TV</span></a>
+{% endif %}
+{% if entry.can_manage and entry.workspace.source == "simulation" %}
+<form method="post" action="{% url 'restart' entry.workspace.id %}">{% csrf_token %}<button class="card-action">{% include "race/action_icon.html" with icon="restart" %}<span>Restart practice replay</span></button></form>
+{% endif %}
+{% if entry.can_manage %}
+<div class="card-menu">
+<button type="button" class="card-action icon-only" data-menu aria-haspopup="menu" aria-expanded="false" aria-controls="menu-{{ entry.workspace.id }}" aria-label="Workspace actions">{% include "race/action_icon.html" with icon="gear" %}</button>
+<div class="card-menu-panel" id="menu-{{ entry.workspace.id }}" role="menu" hidden>
+<a role="menuitem" href="{% url 'invite' entry.workspace.id %}">{% include "race/action_icon.html" with icon="invite" %}<span>Invite</span></a>
+<a role="menuitem" href="{% url 'members' entry.workspace.id %}">{% include "race/action_icon.html" with icon="drivers" %}<span>People</span></a>
+<button type="button" role="menuitem" data-open="edit-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}" data-source="{{ entry.workspace.source }}" data-car="{{ entry.workspace.car_number }}" data-theme-value="{{ entry.workspace.theme }}">{% include "race/action_icon.html" with icon="edit" %}<span>Edit</span></button>
+<button type="button" role="menuitem" class="danger" data-open="delete-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}">{% include "race/action_icon.html" with icon="delete" %}<span>Delete workspace</span></button>
+</div>
+</div>
+{% endif %}
+</div>
 </section>
-{% empty %}<p>You have no workspaces yet.</p>{% endfor %}
-<section>
-<h2>Create a workspace</h2>
-<form method="post">{% csrf_token %}{{ form.as_p }}<button>Create workspace</button></form>
-</section>
+{% empty %}<p>{{ empty_message }}</p>{% endfor %}
+</div>
+{% if can_create %}
+<dialog id="add-workspace" aria-labelledby="add-title"{% if form.errors %} data-open-now{% endif %}>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="create">
+<h2 id="add-title">Add workspace</h2>
+<label>Name <input name="name" value="{{ form.name.value|default:'' }}" maxlength="100" required></label>
+{{ form.name.errors }}
+<label>Source
+<select name="source" required>
+{% for value, label in form.source.field.choices %}
+<option value="{{ value }}"{% if form.source.value == value %} selected{% endif %}>{{ label }}</option>
+{% endfor %}
+</select>
+</label>
+{{ form.source.errors }}
+<label>Car number <input name="car_number" type="number" min="1" max="9999" value="{{ form.car_number.value|default_if_none:'' }}" required></label>
+{{ form.car_number.errors }}
+{% include "race/theme_field.html" with field=form.theme %}
+<div class="dialog-actions">
+<button type="button" class="quiet" data-close>Cancel</button>
+<button>Add workspace</button>
+</div>
+</form>
+</dialog>
+{% endif %}
+{% if can_delete %}
+<dialog id="edit-workspace" aria-labelledby="edit-title"{% if edit_form.errors %} data-open-now{% endif %}>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="update">
+<input type="hidden" name="workspace" value="{% if edit_form.instance.pk %}{{ edit_form.instance.pk }}{% endif %}">
+<h2 id="edit-title">Edit workspace</h2>
+<label>Name <input name="name" value="{{ edit_form.name.value|default:'' }}" maxlength="100" required></label>
+{{ edit_form.name.errors }}
+<label>Source
+<select name="source" required>
+{% for value, label in edit_form.source.field.choices %}
+<option value="{{ value }}"{% if edit_form.source.value == value %} selected{% endif %}>{{ label }}</option>
+{% endfor %}
+</select>
+</label>
+{{ edit_form.source.errors }}
+<label>Car number <input name="car_number" type="number" min="1" max="9999" value="{{ edit_form.car_number.value|default_if_none:'' }}" required></label>
+{{ edit_form.car_number.errors }}
+{% include "race/theme_field.html" with field=edit_form.theme %}
+<div class="dialog-actions">
+<button type="button" class="quiet" data-close>Cancel</button>
+<button>Save</button>
+</div>
+</form>
+</dialog>
+<dialog id="delete-workspace" aria-labelledby="delete-title" aria-describedby="delete-copy">
+<form method="post">{% csrf_token %}
+<input type="hidden" name="action" value="delete">
+<input type="hidden" name="workspace" value="">
+<h2 id="delete-title">Delete workspace</h2>
+<p id="delete-copy">Delete <strong data-workspace-name></strong>? This removes the car, its plan, invites, and the people on it.</p>
+<div class="dialog-actions">
+<button type="button" class="quiet" data-close>Cancel</button>
+<button class="danger">Delete workspace</button>
+</div>
+</form>
+</dialog>
+{% endif %}
+<script>
+(function () {
+  document.querySelectorAll("dialog").forEach(function (dialog) {
+    dialog.addEventListener("click", function (event) {
+      var box = dialog.getBoundingClientRect();
+      var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+      if (outside) dialog.close();
+    });
+  });
+  document.querySelectorAll("[data-close]").forEach(function (button) {
+    button.addEventListener("click", function () { button.closest("dialog").close(); });
+  });
+  document.querySelectorAll("[data-open]").forEach(function (button) {
+    button.addEventListener("click", function () {
+      var dialog = document.getElementById(button.getAttribute("data-open"));
+      if (!dialog) return;
+      if (button.dataset.workspace) {
+        var id = dialog.querySelector("[name=workspace]");
+        if (id) id.value = button.dataset.workspace;
+        var label = dialog.querySelector("[data-workspace-name]");
+        if (label) label.textContent = button.dataset.name || "";
+        var name = dialog.querySelector("[name=name]");
+        if (name && button.dataset.name != null) name.value = button.dataset.name;
+        var source = dialog.querySelector("[name=source]");
+        if (source && button.dataset.source) source.value = button.dataset.source;
+        var car = dialog.querySelector("[name=car_number]");
+        if (car && button.dataset.car) car.value = button.dataset.car;
+        if (button.dataset.themeValue) {
+          dialog.querySelectorAll("[name=theme]").forEach(function (input) {
+            input.checked = input.value === button.dataset.themeValue;
+          });
+        }
+      }
+      dialog.showModal();
+    });
+  });
+  document.querySelectorAll("dialog[data-open-now]").forEach(function (dialog) {
+    dialog.showModal();
+  });
+  function closeMenus(except) {
+    document.querySelectorAll("[data-menu]").forEach(function (button) {
+      if (button === except) return;
+      var panel = document.getElementById(button.getAttribute("aria-controls"));
+      if (panel) panel.hidden = true;
+      button.setAttribute("aria-expanded", "false");
+    });
+  }
+  document.querySelectorAll("[data-menu]").forEach(function (button) {
+    var panel = document.getElementById(button.getAttribute("aria-controls"));
+    button.addEventListener("click", function () {
+      var opening = panel.hidden;
+      closeMenus();
+      if (!opening) return;
+      panel.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      var room = window.innerHeight - button.getBoundingClientRect().bottom;
+      panel.classList.toggle("is-up", room < panel.offsetHeight + 16);
+    });
+    panel.addEventListener("click", function (event) {
+      if (event.target.closest("a, button")) closeMenus();
+    });
+  });
+  document.addEventListener("click", function (event) {
+    if (!event.target.closest(".card-menu")) closeMenus();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") closeMenus();
+  });
+})();
+</script>
 {% endblock %}

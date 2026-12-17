@@ -884,7 +884,6 @@
   $('pit-modal').onclick = event => {
     if (event.target === event.currentTarget) closePitModal();
   };
-  $('desk').href = boot.dashboardUrl;
   function paintFullScreen() {
     const on = document.fullscreenElement != null;
     text('full-screen-label', on ? 'Exit full screen' : 'Full screen');

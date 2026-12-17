@@ -1,0 +1,11 @@
+<header class="app-header">
+<div class="bar">
+<a class="brand" href="{{ home_url }}"><img src="{% url 'logo' %}" alt="" width="40" height="40"><span>T3 Racing</span></a>
+<div class="bar-end">
+{% include "race/home_menu.html" %}
+{% if request.user.is_authenticated %}
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="sign-out" type="submit">{% include "race/action_icon.html" with icon="sign-out" %}<span>Sign out</span></button></form>
+{% endif %}
+</div>
+</div>
+</header>
