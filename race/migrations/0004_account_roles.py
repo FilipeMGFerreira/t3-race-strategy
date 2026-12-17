@@ -10,9 +10,10 @@ def forwards(apps, schema_editor):
     Invitation = apps.get_model("race", "Invitation")
     for user in User.objects.all():
         roles = set(Membership.objects.filter(user=user).values_list("role", flat=True))
-        role = "engineer" if roles & {"owner", "editor"} else "guest"
+        # Former owners and editors become admins so they keep full app control after deploy.
+        role = "admin" if roles & {"owner", "editor"} else "guest"
         Profile.objects.create(user_id=user.pk, role=role)
-    Invitation.objects.filter(role__in=["owner", "editor"]).update(role="engineer")
+    Invitation.objects.filter(role__in=["owner", "editor"]).update(role="admin")
     Invitation.objects.filter(role="viewer").update(role="guest")
 
 
