@@ -1,0 +1,42 @@
+# Product
+
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+web
+
+## Users
+
+Race team accounts share one role for the whole app. An admin runs the app and its accounts. An engineer creates workspaces, invites people, and edits a car's strategy. A driver is associated with one car's strategy (roster name plus a read-only driver area). A guest is a viewer only: they can open workspaces they belong to, but cannot edit strategy or settings. An engineer attaches a driver to one car; a driver belongs to only one workspace.
+
+## Product Purpose
+
+T3 Racing is the pit-wall tool for one car's strategy, live timing, and the driver's own stint plan. Success is that each person opens the place their role allows without hunting through a stack of per-car links.
+
+## Positioning
+
+The same workspace feeds the engineer desk, Pit TV, and a driver's read-only stint page. The driver page follows that car's saved plan and live timing, including a countdown to the next stint and a three-car window of the race standings.
+
+## Operating Context
+
+Used during a race or a practice replay. Workspaces is the home list. Each workspace has an engineer desk, Pit TV, invites, and a drivers page. The same app header appears on the list, desk, Pit TV, driver area, and account pages. Times on the driver page are race-elapsed. A practice replay can run faster than wall clock.
+
+## Capabilities and Constraints
+
+- Roles are admin, engineer, driver, and guest. There is no public signup. An admin creates accounts, or an engineer sends a single-use invite. On a workspace People page, people are grouped by role. An engineer or admin adds an existing engineer, driver, or guest through separate Add engineer, Add driver, and Add guest forms, and can remove them. Invite stays a separate control for new accounts. A driver still belongs to only one workspace and needs a roster name.
+- Permissions belong to roles, not to individual accounts. An account’s role decides its access. The usual mix: drivers home to the driver area and may view the desk read-only; guests view desk and Pit TV; engineers and admins edit the desk and manage cars; Admin opens the admin panel. An admin edits those flags per role under Access.
+- One shared app header holds the main menu on every page: Admin, Workspaces, Driver area, and Sign out. Admin appears for an admin. Driver area appears only for a driver. Workspaces is the list of cars. An engineer or an admin adds a workspace from that list, edits its name, timing source, car number, and theme color, and deletes one after a confirmation. The theme is blue, red, green, or yellow, and it colors that workspace's desk, Pit TV, driver area, and related pages.
+- The admin page lists every account. Its sub-menus are Users, Roles, Access, Passwords, and Memberships. The Users list opens an account’s details and has an Add new user button. Details holds the account name, email, and avatar, and can delete that account after a confirmation. Roles assigns a role to each account. Access edits permissions for each role: edit strategy, manage car, create workspace, view desk, Pit TV, driver area, and Admin.
+- A driver with no car yet still sees Driver area, without a destination, until an engineer attaches them.
+
+## Evidence on Hand
+
+The running app is the evidence: the workspace list, the engineer desk, Pit TV, the driver page, invites, and the admin account panel. No marketing claims, testimonials, or launch assets are on file. Do not invent them.
+
+## Product Principles
+
+- One role on the account. Permissions are configured on the role and shared by every account with that role.
+- A driver reads one car. Engineers and guests may belong to many.
+- The shared header menu is Admin, Workspaces, Driver area, and Sign out, and each item appears only when that person can use it.
+- Shared strategy stays with the engineers. Guests watch the desk. Drivers have their own driver-area interface and may also view the desk read-only.

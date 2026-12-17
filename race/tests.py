@@ -1,16 +1,19 @@
+import base64
 import json
 import shutil
 import subprocess
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import Client, TestCase
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import Invitation, Membership, Section, Workspace
+from .models import Invitation, Membership, Profile, Section, Workspace
 
 KEY = "portimao-24h-plan-v1"
 
@@ -20,11 +23,13 @@ class WorkspaceTests(TestCase):
         User = get_user_model()
         self.owner = User.objects.create_user(username="engineer-one")
         self.colleague = User.objects.create_user(username="engineer-two")
+        Profile.ensure(user=self.owner, role=Profile.Role.ENGINEER)
+        Profile.ensure(user=self.colleague, role=Profile.Role.ENGINEER)
         self.space = Workspace.objects.create(name="T3 Practice", source="simulation",
                                                started_at=timezone.now()-timedelta(seconds=30))
         self.private = Workspace.objects.create(name="Private Replay", source="simulation")
-        Membership.objects.create(workspace=self.space, user=self.owner, role="owner")
-        Membership.objects.create(workspace=self.private, user=self.colleague, role="owner")
+        Membership.objects.create(workspace=self.space, user=self.owner)
+        Membership.objects.create(workspace=self.private, user=self.colleague)
         self.client.force_login(self.owner)
 
     def save(self, value, revision=0, client=None):
@@ -53,7 +58,7 @@ class WorkspaceTests(TestCase):
         self.assertNotEqual(restarted["session"], original["session"])
 
     def test_shared_edits_and_stale_revision(self):
-        Membership.objects.create(workspace=self.space,user=self.colleague,role="editor")
+        Membership.objects.create(workspace=self.space,user=self.colleague)
         self.assertEqual(self.save({"config": {"fuel": 35}}).json(), {"revision":1})
         other = Client()
         other.force_login(self.colleague)
@@ -65,10 +70,13 @@ class WorkspaceTests(TestCase):
         self.assertEqual(self.client.get(state_url).json()["sections"][KEY]["editor"], self.colleague.username)
 
     def test_viewer_writes_and_csrf_are_rejected(self):
-        Membership.objects.create(workspace=self.space,user=self.colleague,role="viewer")
+        Profile.ensure(self.colleague, Profile.Role.GUEST)
+        Membership.objects.create(workspace=self.space,user=self.colleague)
         other = Client()
         other.force_login(self.colleague)
-        self.assertEqual(other.get(reverse("dashboard", args=[self.space.pk])).status_code, 200)
+        dashboard = other.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, '"canEdit": false')
         self.assertEqual(self.save({},client=other).status_code, 403)
         strict = Client(enforce_csrf_checks=True)
         strict.force_login(self.owner)
@@ -77,7 +85,7 @@ class WorkspaceTests(TestCase):
     def test_invite_is_single_use_and_assigns_access(self):
         token = "A"*43
         with patch("race.views.secrets.token_urlsafe", return_value=token):
-            self.assertEqual(self.client.post(reverse("invite", args=[self.space.pk]),{"role":"editor"}).status_code, 200)
+            self.assertEqual(self.client.post(reverse("invite", args=[self.space.pk]),{"role":"engineer"}).status_code, 200)
         self.assertFalse(Invitation.objects.filter(digest=token).exists())
         other = Client()
         join_url = reverse("accept", args=[token])
@@ -85,7 +93,8 @@ class WorkspaceTests(TestCase):
             "username":"new-engineer", "password1":"Practice-Only-462!", "password2":"Practice-Only-462!",
         })
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(Membership.objects.get(workspace=self.space,user__username="new-engineer").role,"editor")
+        joined = Membership.objects.get(workspace=self.space,user__username="new-engineer")
+        self.assertEqual(joined.user.profile.role, Profile.Role.ENGINEER)
         self.assertEqual(Client().get(join_url).status_code, 404)
 
     def test_workspace_name_is_escaped_in_dashboard_bootstrap(self):
@@ -94,6 +103,18 @@ class WorkspaceTests(TestCase):
         response = self.client.get(reverse("dashboard",args=[self.space.pk]))
         self.assertNotContains(response,self.space.name)
         self.assertContains(response,"\\u003c/script\\u003e")
+
+    def test_logo_is_on_the_sign_in_page_and_the_menu(self):
+        sign_in = Client().get(reverse("login"))
+        self.assertContains(sign_in, reverse("logo"))
+        self.assertNotContains(sign_in, "sign-in-logo")
+        picture = Client().get(reverse("logo"))
+        self.assertEqual(picture.status_code, 200)
+        self.assertEqual(picture["Content-Type"], "image/png")
+        self.assertTrue(b"".join(picture.streaming_content).startswith(b"\x89PNG"))
+        home = self.client.get(reverse("workspaces"))
+        self.assertContains(home, reverse("logo"))
+        self.assertContains(home, "T3 Racing")
 
     def test_sign_in_with_password_and_sign_out(self):
         self.owner.set_password("Practice-Only-462!")
@@ -127,7 +148,7 @@ class WorkspaceTests(TestCase):
 
     def test_each_workspace_keeps_its_own_car(self):
         created = self.client.post(reverse("workspaces"), {
-            "name": "Car 19", "source": "simulation", "car_number": 19,
+            "name": "Car 19", "source": "simulation", "car_number": 19, "theme": "blue",
         })
         self.assertEqual(created.status_code, 302)
         space = Workspace.objects.get(name="Car 19")
@@ -150,6 +171,9 @@ class WorkspaceTests(TestCase):
         self.assertContains(page, reverse("timing", args=[self.space.pk]))
         self.assertContains(page, "Pit TV")
         self.assertContains(page, "Next in the car")
+        self.assertContains(page, "Workspaces")
+        self.assertContains(page, "Sign out")
+        self.assertNotContains(page, "Engineer desk")
         self.assertEqual(self.client.get(reverse("board", args=[self.private.pk])).status_code, 404)
         self.assertEqual(Client().get(route).status_code, 302)
 
@@ -261,3 +285,608 @@ process.stdout.write(JSON.stringify({early, done, finished, pitted, planned, alt
         self.assertEqual(payload["blocked"]["state"], "pit")
         self.assertGreater(payload["blocked"]["timeLeft"], 0)
         self.assertGreater(payload["blocked"]["target"], 700)
+
+    def test_workspace_list_adds_and_deletes_with_confirmation(self):
+        page = self.client.get(reverse("workspaces"))
+        self.assertContains(page, "Add workspace")
+        self.assertContains(page, "Delete workspace")
+        self.assertContains(page, 'id="add-workspace"')
+        self.assertContains(page, 'id="delete-workspace"')
+        self.assertNotContains(page, "Create a workspace")
+        invalid = self.client.post(reverse("workspaces"), {
+            "action": "create", "name": "Car", "source": "simulation", "car_number": 0,
+        })
+        self.assertContains(invalid, "Enter a car number from 1 to 9999.")
+        self.assertContains(invalid, "data-open-now")
+        self.assertFalse(Workspace.objects.filter(name="Car").exists())
+        self.assertEqual(self.client.post(reverse("workspaces"), {
+            "action": "delete", "workspace": "not-a-workspace",
+        }).status_code, 400)
+        Section.objects.create(workspace=self.space, key="note", value="keep")
+        removed = self.client.post(reverse("workspaces"), {
+            "action": "delete", "workspace": self.space.pk,
+        })
+        self.assertRedirects(removed, reverse("workspaces"))
+        self.assertFalse(Workspace.objects.filter(pk=self.space.pk).exists())
+        self.assertFalse(Membership.objects.filter(workspace=self.space).exists())
+        self.assertFalse(Section.objects.filter(workspace=self.space).exists())
+        blocked = self.client.post(reverse("workspaces"), {
+            "action": "delete", "workspace": self.private.pk,
+        })
+        self.assertEqual(blocked.status_code, 403)
+        self.assertTrue(Workspace.objects.filter(pk=self.private.pk).exists())
+        User = get_user_model()
+        boss = User.objects.create_user("boss-delete")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        gone = admin.post(reverse("workspaces"), {"action": "delete", "workspace": self.private.pk})
+        self.assertRedirects(gone, reverse("workspaces"))
+        self.assertFalse(Workspace.objects.filter(pk=self.private.pk).exists())
+
+    def test_engineer_can_edit_a_workspace_name_source_and_car(self):
+        Section.objects.create(workspace=self.space, key="portimao-team-number-v1", value="248", revision=2)
+        page = self.client.get(reverse("workspaces"))
+        self.assertContains(page, ">Edit<")
+        self.assertContains(page, 'id="edit-workspace"')
+        invalid = self.client.post(reverse("workspaces"), {
+            "action": "update", "workspace": self.space.pk,
+            "name": "Renamed", "source": "sample", "car_number": 0,
+        })
+        self.assertContains(invalid, "Enter a car number from 1 to 9999.")
+        self.assertContains(invalid, 'id="edit-workspace"')
+        self.assertContains(invalid, "data-open-now")
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.name, "T3 Practice")
+        self.assertEqual(self.space.car_number, 248)
+        saved = self.client.post(reverse("workspaces"), {
+            "action": "update", "workspace": self.space.pk,
+            "name": "Renamed", "source": "sample", "car_number": 19, "theme": "green",
+        })
+        self.assertRedirects(saved, reverse("workspaces"))
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.name, "Renamed")
+        self.assertEqual(self.space.source, "sample")
+        self.assertEqual(self.space.car_number, 19)
+        self.assertEqual(self.space.theme, "green")
+        section = Section.objects.get(workspace=self.space, key="portimao-team-number-v1")
+        self.assertEqual(section.value, "19")
+        self.assertEqual(section.revision, 3)
+        other = Client()
+        other.force_login(self.colleague)
+        blocked = other.post(reverse("workspaces"), {
+            "action": "update", "workspace": self.space.pk,
+            "name": "Taken", "source": "simulation", "car_number": 45,
+        })
+        self.assertEqual(blocked.status_code, 403)
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.name, "Renamed")
+
+    def test_workspace_theme_colors_its_pages(self):
+        saved = self.client.post(reverse("workspaces"), {
+            "action": "update", "workspace": self.space.pk,
+            "name": "T3 Practice", "source": "simulation", "car_number": 248, "theme": "red",
+        })
+        self.assertRedirects(saved, reverse("workspaces"))
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.theme, Workspace.Theme.RED)
+        home = self.client.get(reverse("workspaces"))
+        self.assertContains(home, '<section data-theme="red">')
+        self.assertContains(home, "Theme color")
+        desk = self.client.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertContains(desk, '<html lang="en" data-theme="red">')
+        self.assertContains(desk, "--accent:#ff8b93")
+        self.assertContains(self.client.get(reverse("board", args=[self.space.pk])), '<html lang="en" data-theme="red">')
+        self.assertContains(self.client.get(reverse("invite", args=[self.space.pk])), '<html lang="en" data-theme="red">')
+        User = get_user_model()
+        ada = User.objects.create_user("ada-theme")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER)
+        Membership.objects.create(workspace=self.space, user=ada, driver_name="Driver 1")
+        driver = Client()
+        driver.force_login(ada)
+        self.assertContains(driver.get(reverse("driver", args=[self.space.pk])), '<html lang="en" data-theme="red">')
+        self.assertEqual(self.client.get(reverse("driver", args=[self.space.pk])).status_code, 404)
+        rejected = self.client.post(reverse("workspaces"), {
+            "action": "update", "workspace": self.space.pk,
+            "name": "T3 Practice", "source": "simulation", "car_number": 248, "theme": "purple",
+        })
+        self.assertContains(rejected, "Select a valid choice.")
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.theme, "red")
+
+    def test_read_only_accounts_cannot_create_a_workspace(self):
+        User = get_user_model()
+        for name, role in (("ada-driver", Profile.Role.DRIVER), ("ada-guest", Profile.Role.GUEST)):
+            person = User.objects.create_user(name)
+            Profile.ensure(user=person, role=role)
+            Membership.objects.create(workspace=self.space, user=person)
+            client = Client()
+            client.force_login(person)
+            home = client.get(reverse("workspaces") + "?list=1")
+            self.assertNotContains(home, "Add workspace")
+            self.assertNotContains(home, "Delete workspace")
+            self.assertNotContains(home, 'data-open="edit-workspace"')
+            edited = client.post(reverse("workspaces"), {
+                "action": "update", "workspace": self.space.pk,
+                "name": "Nope", "source": "sample", "car_number": 7,
+            })
+            self.assertEqual(edited.status_code, 403)
+            denied = client.post(reverse("workspaces"), {"name":"Nope", "source":"sample", "car_number":7})
+            self.assertEqual(denied.status_code, 403)
+            kept = client.post(reverse("workspaces"), {"action": "delete", "workspace": self.space.pk})
+            self.assertEqual(kept.status_code, 403)
+        self.assertFalse(Workspace.objects.filter(name="Nope").exists())
+        self.space.refresh_from_db()
+        self.assertEqual(self.space.name, "T3 Practice")
+
+    def test_guest_cannot_open_the_driver_page(self):
+        Profile.ensure(self.colleague, Profile.Role.GUEST)
+        Membership.objects.create(workspace=self.space, user=self.colleague)
+        other = Client()
+        other.force_login(self.colleague)
+        self.assertEqual(other.get(reverse("driver", args=[self.space.pk])).status_code, 404)
+        self.assertEqual(other.get(reverse("accounts")).status_code, 404)
+        self.assertEqual(self.client.get(reverse("driver", args=[self.space.pk])).status_code, 404)
+        User = get_user_model()
+        boss = User.objects.create_user("boss-driver-gate")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        self.assertEqual(admin.get(reverse("driver", args=[self.space.pk])).status_code, 404)
+        self.assertContains(admin.get(reverse("workspaces")), "Admin")
+        self.assertNotContains(admin.get(reverse("workspaces")), "Driver area")
+        self.assertNotContains(self.client.get(reverse("workspaces")), "Admin")
+        self.assertNotContains(self.client.get(reverse("workspaces")), "Driver area")
+
+    def test_driver_belongs_to_one_workspace_and_reads_that_car(self):
+        from race.views import assign_driver
+        User = get_user_model()
+        ada = User.objects.create_user("ada")
+        bea = User.objects.create_user("bea")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER)
+        Profile.ensure(user=bea, role=Profile.Role.DRIVER)
+        self.assertEqual(assign_driver(self.space, ada, "Driver 1"), "")
+        self.assertIn("already belongs", assign_driver(self.private, ada, "Driver 2"))
+        self.assertEqual(Membership.objects.filter(user=ada).get().workspace, self.space)
+        self.assertIn("already used", assign_driver(self.space, bea, "Driver 1"))
+        self.assertFalse(Membership.objects.filter(user=bea).exists())
+        attached = self.client.post(reverse("members", args=[self.space.pk]), {
+            "action":"add-driver", "user":bea.pk, "driver_name":"Driver 2",
+        })
+        self.assertRedirects(attached, reverse("members", args=[self.space.pk]))
+        self.assertEqual(Membership.objects.get(user=bea).driver_name, "Driver 2")
+        driver = Client()
+        driver.force_login(ada)
+        page = driver.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(page, "Driver 1")
+        self.assertContains(page, reverse("timing", args=[self.space.pk]))
+        self.assertContains(page, reverse("state", args=[self.space.pk]))
+        self.assertNotContains(page, reverse("timing", args=[self.private.pk]))
+        self.assertEqual(driver.get(reverse("driver", args=[self.private.pk])).status_code, 404)
+        self.assertEqual(driver.get(reverse("driver", args=[self.space.pk])+"?driver=Driver%209").status_code, 200)
+        self.assertContains(driver.get(reverse("driver", args=[self.space.pk])+"?driver=Driver%209"), "Driver 1")
+        self.assertNotContains(driver.get(reverse("driver", args=[self.space.pk])+"?driver=Driver%209"), "Driver 9")
+
+    def test_driver_area_shows_the_saved_weight(self):
+        User = get_user_model()
+        ada = User.objects.create_user("ada-weight")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER)
+        Membership.objects.create(workspace=self.space, user=ada, driver_name="Driver 1")
+        Section.objects.create(
+            workspace=self.space, key="portimao-248-ballast-v1", updated_by=self.owner,
+            value=json.dumps({"weights": {"Driver 1": 82.4}, "margin": 0, "step": "5"}),
+        )
+        driver = Client()
+        driver.force_login(ada)
+        page = driver.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(page, "Weight")
+        self.assertContains(page, "82.4 kg")
+        Section.objects.filter(workspace=self.space, key="portimao-248-ballast-v1").update(
+            value=json.dumps({"weights": {}})
+        )
+        self.assertContains(driver.get(reverse("driver", args=[self.space.pk])), "Not set")
+
+    def test_driver_without_a_name_sees_a_waiting_page(self):
+        User = get_user_model()
+        ada = User.objects.create_user("ada")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER)
+        Membership.objects.create(workspace=self.space, user=ada)
+        driver = Client()
+        driver.force_login(ada)
+        page = driver.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(page, "still has to set your name")
+        home = driver.get(reverse("workspaces"))
+        self.assertRedirects(home, reverse("driver", args=[self.space.pk]))
+
+    def test_a_driver_opens_the_driver_area_first(self):
+        User = get_user_model()
+        ada = User.objects.create_user("ada-home", password="Practice-Only-462!")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER, display_name="Ada Costa")
+        Membership.objects.create(workspace=self.space, user=ada, driver_name="Driver 1")
+        visitor = Client()
+        signed = visitor.post(reverse("login"), {
+            "username": "ada-home", "password": "Practice-Only-462!",
+        })
+        self.assertRedirects(signed, reverse("driver", args=[self.space.pk]))
+        home = visitor.get(reverse("workspaces"))
+        self.assertRedirects(home, reverse("driver", args=[self.space.pk]))
+        page = visitor.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(page, "Welcome")
+        self.assertContains(page, "Driver 1")
+        self.assertContains(page, "T3 Practice")
+        self.assertContains(page, ">D<")
+        listed = visitor.get(reverse("workspaces") + "?list=1")
+        self.assertContains(listed, "T3 Practice")
+        self.assertContains(listed, "?list=1")
+        self.assertContains(listed, "Driver area")
+        self.assertContains(listed, "View desk")
+        self.assertContains(listed, reverse("driver", args=[self.space.pk]))
+        self.assertContains(listed, reverse("dashboard", args=[self.space.pk]))
+        self.assertNotContains(listed, "Open desk")
+        self.assertNotContains(listed, ">Pit TV</")
+        desk = visitor.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertEqual(desk.status_code, 200)
+        self.assertContains(desk, '"canEdit": false')
+        self.assertContains(desk, '"role": "driver"')
+
+    def test_guest_sees_view_desk_not_driver_area_on_cards(self):
+        User = get_user_model()
+        guest = User.objects.create_user("viewer-cards")
+        Profile.ensure(user=guest, role=Profile.Role.GUEST)
+        Membership.objects.create(workspace=self.space, user=guest)
+        client = Client()
+        client.force_login(guest)
+        home = client.get(reverse("workspaces"))
+        self.assertContains(home, "View desk")
+        self.assertContains(home, "Pit TV")
+        self.assertContains(home, reverse("dashboard", args=[self.space.pk]))
+        self.assertNotContains(home, reverse("driver", args=[self.space.pk]))
+        desk = client.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertEqual(desk.status_code, 200)
+        self.assertContains(desk, '"canEdit": false')
+
+    def test_driver_invite_creates_an_unattached_account(self):
+        token = "B"*43
+        with patch("race.views.secrets.token_urlsafe", return_value=token):
+            self.client.post(reverse("invite", args=[self.space.pk]), {"role":"driver"})
+        held = self.client.post(reverse("accept", args=[token]))
+        self.assertContains(held, "Sign out")
+        self.assertIsNone(Invitation.objects.get(workspace=self.space, role="driver").claimed_at)
+        visitor = Client()
+        created = visitor.post(reverse("accept", args=[token]), {
+            "username":"new-driver", "password1":"Practice-Only-462!", "password2":"Practice-Only-462!",
+        })
+        self.assertRedirects(created, reverse("workspaces"))
+        user = get_user_model().objects.get(username="new-driver")
+        self.assertEqual(user.profile.role, Profile.Role.DRIVER)
+        self.assertFalse(Membership.objects.filter(user=user).exists())
+        self.assertIsNotNone(Invitation.objects.get(workspace=self.space, role="driver").claimed_at)
+
+    def test_an_attached_driver_cannot_join_through_an_invite(self):
+        User = get_user_model()
+        ada = User.objects.create_user("ada")
+        Profile.ensure(user=ada, role=Profile.Role.DRIVER)
+        Membership.objects.create(workspace=self.space, user=ada, driver_name="Driver 1")
+        token = "C"*43
+        with patch("race.views.secrets.token_urlsafe", return_value=token):
+            self.client.post(reverse("invite", args=[self.private.pk]), {"role":"guest"})
+        # engineer-one is not a member of the private workspace, so invite from the owner client 404s.
+        other = Client()
+        other.force_login(self.colleague)
+        with patch("race.views.secrets.token_urlsafe", return_value=token):
+            self.assertEqual(other.post(reverse("invite", args=[self.private.pk]), {"role":"guest"}).status_code, 200)
+        driver = Client()
+        driver.force_login(ada)
+        denied = driver.post(reverse("accept", args=[token]))
+        self.assertContains(denied, "will not change")
+        self.assertEqual(Membership.objects.filter(user=ada).count(), 1)
+        self.assertIsNone(Invitation.objects.get(digest__isnull=False, role="guest", claimed_at=None).claimed_at)
+
+    def test_admin_can_open_and_edit_without_a_membership(self):
+        User = get_user_model()
+        boss = User.objects.create_user("boss")
+        bea = User.objects.create_user("bea")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        Profile.ensure(user=bea, role=Profile.Role.DRIVER)
+        admin = Client()
+        admin.force_login(boss)
+        self.assertEqual(self.client.get(reverse("accounts")).status_code, 404)
+        self.assertEqual(admin.get(reverse("dashboard", args=[self.private.pk])).status_code, 200)
+        self.assertEqual(self.save({"config":{"fuel":11}}, client=admin).status_code, 200)
+        attached = admin.post(reverse("members", args=[self.private.pk]), {
+            "action":"add-driver", "user":bea.pk, "driver_name":"Driver 3",
+        })
+        self.assertRedirects(attached, reverse("members", args=[self.private.pk]))
+        self.assertEqual(Membership.objects.get(user=bea).workspace, self.private)
+        self.assertFalse(Membership.objects.filter(user=boss).exists())
+        guest = User.objects.create_user("pit-guest-add")
+        Profile.ensure(user=guest, role=Profile.Role.GUEST)
+        added_guest = admin.post(reverse("members", args=[self.private.pk]), {
+            "action":"add-guest", "user":guest.pk,
+        })
+        self.assertRedirects(added_guest, reverse("members", args=[self.private.pk]))
+        self.assertTrue(Membership.objects.filter(workspace=self.private, user=guest).exists())
+        engineer = User.objects.create_user("pit-engineer-add")
+        Profile.ensure(user=engineer, role=Profile.Role.ENGINEER)
+        added_engineer = admin.post(reverse("members", args=[self.private.pk]), {
+            "action":"add-engineer", "user":engineer.pk,
+        })
+        self.assertRedirects(added_engineer, reverse("members", args=[self.private.pk]))
+        self.assertTrue(Membership.objects.filter(workspace=self.private, user=engineer).exists())
+        people = admin.get(reverse("members", args=[self.private.pk]))
+        self.assertContains(people, "People")
+        self.assertContains(people, "Add engineer")
+        self.assertContains(people, 'id="drivers"')
+        self.assertContains(people, 'id="guests"')
+        self.assertContains(people, "Engineers")
+        self.assertContains(people, "Drivers")
+        self.assertContains(people, "Guests")
+        self.assertNotContains(people, ">Other</")
+        self.assertContains(people, "pit-guest-add")
+        self.assertContains(people, "pit-engineer-add")
+        self.assertContains(people, reverse("invite", args=[self.private.pk]))
+        removed = admin.post(reverse("members", args=[self.private.pk]), {
+            "action":"remove", "membership":Membership.objects.get(user=guest, workspace=self.private).pk,
+        })
+        self.assertRedirects(removed, reverse("members", args=[self.private.pk]))
+        self.assertFalse(Membership.objects.filter(user=guest).exists())
+        Membership.objects.create(workspace=self.space, user=self.colleague)
+        blocked = admin.post(reverse("accounts"), {"user":self.colleague.pk, "role":"driver"})
+        self.assertContains(blocked, "only one workspace")
+        self.colleague.profile.refresh_from_db()
+        self.assertEqual(self.colleague.profile.role, Profile.Role.ENGINEER)
+        Membership.objects.filter(user=self.colleague, workspace=self.space).delete()
+        promoted = admin.post(reverse("accounts"), {"user":self.colleague.pk, "role":"driver"})
+        self.assertRedirects(promoted, reverse("accounts") + "?goal=roles")
+        self.colleague.profile.refresh_from_db()
+        self.assertEqual(self.colleague.profile.role, Profile.Role.DRIVER)
+        from race.models import RoleAccess
+        driver_access = RoleAccess.for_role(Profile.Role.DRIVER)
+        self.assertTrue(driver_access.can_driver_area)
+        self.assertFalse(driver_access.can_edit)
+
+    def test_admin_can_edit_role_permissions(self):
+        User = get_user_model()
+        boss = User.objects.create_user("boss-perms")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        from race.models import RoleAccess
+        page = admin.get(reverse("accounts") + "?goal=access")
+        self.assertContains(page, "Access")
+        self.assertContains(page, "Edit strategy")
+        self.assertContains(page, "Guest (viewer)")
+        custom = admin.post(reverse("accounts"), {
+            "action": "access", "role": "guest",
+            "can_view_desk": "1", "can_view_pit": "1", "can_edit": "1",
+        })
+        self.assertRedirects(custom, reverse("accounts") + "?goal=access")
+        guest_access = RoleAccess.for_role(Profile.Role.GUEST)
+        self.assertTrue(guest_access.can_edit)
+        self.assertTrue(guest_access.can_view_desk)
+        self.assertFalse(guest_access.can_manage)
+        Profile.ensure(self.colleague, Profile.Role.GUEST)
+        other = Client()
+        other.force_login(self.colleague)
+        Membership.objects.get_or_create(workspace=self.space, user=self.colleague)
+        desk = other.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertContains(desk, '"canEdit": true')
+        reset = admin.post(reverse("accounts"), {
+            "action": "access", "role": "guest", "apply_defaults": "1",
+        })
+        self.assertRedirects(reset, reverse("accounts") + "?goal=access")
+        guest_access.refresh_from_db()
+        self.assertFalse(guest_access.can_edit)
+
+    def test_admin_panel_creates_resets_and_deletes_accounts(self):
+        User = get_user_model()
+        boss = User.objects.create_user("boss", password="Practice-Only-462!")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        panel = admin.get(reverse("accounts"))
+        self.assertContains(panel, "Add new user")
+        self.assertNotContains(panel, "?goal=new")
+        self.assertNotContains(panel, '?goal=details"')
+        self.assertContains(panel, "engineer-one")
+        self.assertContains(panel, "Engineer")
+        self.assertContains(panel, 'aria-label="Admin"')
+        self.assertContains(panel, "<th scope=\"col\">Account</th>")
+        self.assertContains(panel, "<th scope=\"col\">Cars</th>")
+        self.assertContains(admin.get(reverse("accounts") + "?add=1"), "Create account")
+        self.assertNotContains(panel, "?goal=delete")
+        for goal, heading in (("roles", "Save role"), ("access", "Edit strategy"), ("passwords", "Set password"), ("memberships", "Remove from workspace")):
+            page = admin.get(reverse("accounts") + "?goal=" + goal)
+            self.assertContains(page, heading)
+        other = admin.get(reverse("accounts") + f"?goal=details&user={self.owner.pk}")
+        self.assertContains(other, "Delete account")
+        self.assertContains(other, 'id="delete-account"')
+        own = admin.get(reverse("accounts") + f"?goal=details&user={boss.pk}")
+        self.assertNotContains(own, 'id="delete-account"')
+        self.assertNotContains(admin.get(reverse("accounts") + "?goal=delete"), "Delete account")
+        created = admin.post(reverse("accounts"), {
+            "action":"create", "username":"new-guest", "role":"guest",
+            "password1":"Practice-Only-462!", "password2":"Practice-Only-462!",
+        })
+        self.assertRedirects(created, reverse("accounts"))
+        guest = User.objects.get(username="new-guest")
+        self.assertEqual(guest.profile.role, Profile.Role.GUEST)
+        self.assertTrue(guest.check_password("Practice-Only-462!"))
+        weak = admin.post(reverse("accounts"), {
+            "action":"create", "username":"weak-guest", "role":"guest",
+            "password1":"short", "password2":"short",
+        })
+        self.assertContains(weak, "too short")
+        self.assertFalse(User.objects.filter(username="weak-guest").exists())
+        Membership.objects.create(workspace=self.space, user=guest, driver_name="Driver 4")
+        detached = admin.post(reverse("accounts"), {
+            "action":"detach", "membership":Membership.objects.get(user=guest).pk,
+        })
+        self.assertRedirects(detached, reverse("accounts") + "?goal=memberships")
+        self.assertFalse(Membership.objects.filter(user=guest).exists())
+        reset = admin.post(reverse("accounts"), {
+            "action":"password", "user":guest.pk,
+            "password1":"Replacement-462!", "password2":"Replacement-462!",
+        })
+        self.assertRedirects(reset, reverse("accounts") + "?goal=passwords")
+        guest.refresh_from_db()
+        self.assertTrue(guest.check_password("Replacement-462!"))
+        kept = admin.post(reverse("accounts"), {"action":"role", "user":boss.pk, "role":"guest"})
+        self.assertContains(kept, "your own account")
+        self.assertEqual(boss.profile.role, Profile.Role.ADMIN)
+        denied = admin.post(reverse("accounts"), {"action":"delete", "user":boss.pk})
+        self.assertContains(denied, "cannot delete")
+        removed = admin.post(reverse("accounts"), {"action":"delete", "user":guest.pk})
+        self.assertRedirects(removed, reverse("accounts"))
+        self.assertFalse(User.objects.filter(username="new-guest").exists())
+
+    def test_admin_can_set_name_email_and_avatar(self):
+        User = get_user_model()
+        boss = User.objects.create_user("boss")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        self._check_avatar_upload(admin, boss)
+
+    def _check_avatar_upload(self, admin, boss):
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, True)
+        with override_settings(MEDIA_ROOT=folder):
+            self._save_and_clear_avatar(admin, boss)
+
+    def _save_and_clear_avatar(self, admin, boss):
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+        saved = admin.post(reverse("accounts"), {
+            "action": "details", "goal": "details", "user": boss.pk,
+            "display_name": "Pit Lead", "email": "pit@example.com",
+            "avatar": SimpleUploadedFile("face.png", png, content_type="image/png"),
+        })
+        self.assertRedirects(saved, reverse("accounts") + f"?goal=details&user={boss.pk}")
+        boss.refresh_from_db()
+        boss.profile.refresh_from_db()
+        self.assertEqual(boss.profile.display_name, "Pit Lead")
+        self.assertEqual(boss.email, "pit@example.com")
+        self.assertTrue(boss.profile.avatar.name.endswith(".png"))
+        page = admin.get(reverse("accounts"))
+        self.assertContains(page, "Pit Lead")
+        self.assertContains(page, reverse("account_avatar", args=[boss.pk]))
+        picture = admin.get(reverse("account_avatar", args=[boss.pk]))
+        self.assertEqual(picture.status_code, 200)
+        self.assertTrue(b"".join(picture.streaming_content).startswith(b"\x89PNG"))
+        self.assertEqual(Client().get(reverse("account_avatar", args=[boss.pk])).status_code, 302)
+        rejected = admin.post(reverse("accounts"), {
+            "action": "details", "goal": "details", "user": boss.pk,
+            "display_name": "Pit Lead", "email": "pit@example.com",
+            "avatar": SimpleUploadedFile("notes.txt", b"not an image", content_type="text/plain"),
+        })
+        self.assertContains(rejected, "Upload a PNG, JPEG, or WebP image.")
+        huge = admin.post(reverse("accounts"), {
+            "action": "details", "goal": "details", "user": boss.pk,
+            "display_name": "Pit Lead", "email": "pit@example.com",
+            "avatar": SimpleUploadedFile("big.png", b"x" * 1_500_001, content_type="image/png"),
+        })
+        self.assertContains(huge, "1.5 MB or smaller")
+        cleared = admin.post(reverse("accounts"), {
+            "action": "details", "goal": "details", "user": boss.pk,
+            "display_name": "Pit Lead", "email": "pit@example.com", "clear_avatar": "on",
+        })
+        self.assertRedirects(cleared, reverse("accounts") + f"?goal=details&user={boss.pk}")
+        boss.profile.refresh_from_db()
+        self.assertFalse(boss.profile.avatar)
+        self.assertEqual(admin.get(reverse("account_avatar", args=[boss.pk])).status_code, 404)
+
+    def test_home_menu_follows_the_account(self):
+        User = get_user_model()
+        engineer = self.client.get(reverse("workspaces"))
+        self.assertContains(engineer, 'aria-label="Home"')
+        self.assertContains(engineer, 'class="menu-icon"')
+        self.assertContains(engineer, "Workspaces")
+        self.assertNotContains(engineer, "Driver area")
+        self.assertNotContains(engineer, reverse("accounts"))
+        guest = User.objects.create_user("ada-guest-menu")
+        Profile.ensure(user=guest, role=Profile.Role.GUEST)
+        Membership.objects.create(workspace=self.space, user=guest)
+        guest_client = Client()
+        guest_client.force_login(guest)
+        guest_home = guest_client.get(reverse("workspaces"))
+        self.assertContains(guest_home, "Workspaces")
+        self.assertNotContains(guest_home, "Driver area")
+        self.assertNotContains(guest_home, reverse("accounts"))
+        driver = User.objects.create_user("ada-menu")
+        Profile.ensure(user=driver, role=Profile.Role.DRIVER)
+        waiting = Client()
+        waiting.force_login(driver)
+        unattached = waiting.get(reverse("workspaces"))
+        self.assertContains(unattached, 'aria-disabled="true"')
+        self.assertContains(unattached, "Driver area")
+        Membership.objects.create(workspace=self.space, user=driver, driver_name="Driver 1")
+        attached = waiting.get(reverse("workspaces"))
+        self.assertRedirects(attached, reverse("driver", args=[self.space.pk]))
+        listed = waiting.get(reverse("workspaces") + "?list=1")
+        self.assertContains(listed, reverse("driver", args=[self.space.pk]))
+        area = waiting.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(area, 'aria-current="page"')
+        boss = User.objects.create_user("boss-menu")
+        Profile.ensure(user=boss, role=Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        home = admin.get(reverse("workspaces"))
+        self.assertContains(home, reverse("accounts"))
+        self.assertNotContains(home, "Driver area")
+        self.assertContains(home, "Driver 1")
+        desk = admin.get(reverse("dashboard", args=[self.space.pk]))
+        self.assertContains(desk, 'class="app-header"')
+        self.assertContains(desk, 'aria-label="Home"')
+        self.assertContains(desk, reverse("accounts"))
+        self.assertContains(desk, "Sign out")
+        self.assertContains(desk, "TV Board")
+        self.assertContains(desk, reverse("board", args=[self.space.pk]))
+        self.assertNotContains(desk, "Engineer desk")
+        self.assertNotContains(desk, ">Pit TV</")
+        self.assertNotContains(desk, 'aria-label="Race workspace"')
+        self.assertNotContains(desk, reverse("driver", args=[self.space.pk]))
+        board = admin.get(reverse("board", args=[self.space.pk]))
+        self.assertContains(board, 'class="app-header"')
+        self.assertContains(board, "Workspaces")
+        self.assertContains(board, "Sign out")
+        self.assertNotContains(board, "Engineer desk")
+        area = waiting.get(reverse("driver", args=[self.space.pk]))
+        self.assertContains(area, 'class="app-header"')
+        self.assertContains(area, "Driver area")
+        self.assertContains(area, "Sign out")
+        self.assertNotContains(area, "Engineer desk")
+
+    def test_standings_window_keeps_the_car_between_its_neighbours(self):
+        node = shutil.which("node")
+        self.assertIsNotNone(node, "Node is required to check the standings window")
+        script = r"""
+const {standingsWindow} = require("./race/assets/driver.js");
+const cars = Array.from({length:10}, (_, index) => ({
+  no:index+1, team:"Car "+(index+1), category:index<3 ? "C1" : "C2", laps:20, leader:index*2, ahead:index ? 2 : null,
+}));
+const middle = standingsWindow(cars, 7);
+const first = standingsWindow(cars, 1);
+const last = standingsWindow(cars, 10);
+const inClass = standingsWindow(cars, 1, "C1");
+const pair = standingsWindow(cars.slice(0, 2), 1);
+const missing = standingsWindow(cars, 99);
+process.stdout.write(JSON.stringify({middle, first, last, inClass, pair, missing}));
+"""
+        result = subprocess.run([node, "-e", script], cwd=Path(__file__).resolve().parents[1],
+                                capture_output=True, text=True, check=True)
+        payload = json.loads(result.stdout)
+        self.assertEqual([line["place"] for line in payload["middle"]["lines"]], [6, 7, 8])
+        self.assertEqual([line["you"] for line in payload["middle"]["lines"]], [False, True, False])
+        self.assertEqual(payload["middle"]["lines"][0]["gap"], 2)
+        self.assertEqual([line["place"] for line in payload["first"]["lines"]], [1, 2, 3])
+        self.assertTrue(payload["first"]["lines"][0]["you"])
+        self.assertIsNone(payload["first"]["lines"][0]["gap"])
+        self.assertEqual([line["place"] for line in payload["last"]["lines"]], [8, 9, 10])
+        self.assertTrue(payload["last"]["lines"][-1]["you"])
+        self.assertEqual(payload["inClass"]["total"], 3)
+        self.assertEqual([line["place"] for line in payload["inClass"]["lines"]], [1, 2, 3])
+        self.assertEqual(len(payload["pair"]["lines"]), 2)
+        self.assertIsNone(payload["missing"]["place"])
+        self.assertEqual(payload["missing"]["lines"], [])

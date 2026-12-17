@@ -432,6 +432,6 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
   };
 }
 
-const t3Proposal = {nextPitCall,defaults,newStops,simulate,actualProjection};
+const t3Proposal = {nextPitCall,defaults,newStops,simulate,actualProjection,referencePlan};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3Proposal;
 if (typeof window !== 'undefined') window.t3Proposal = t3Proposal;

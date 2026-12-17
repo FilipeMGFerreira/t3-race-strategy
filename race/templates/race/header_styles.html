@@ -1,0 +1,20 @@
+.app-header{display:flex;flex-direction:column;align-items:stretch;gap:.75rem;padding:.75rem 1rem;border-bottom:1px solid var(--line);background:var(--panel);color:var(--text);font:16px system-ui,sans-serif}
+.app-header .bar{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap}
+.app-header .bar-end{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:.35rem;margin-left:auto}
+.app-header .brand{display:inline-flex;align-items:center;gap:.65rem;color:var(--text);font-weight:700;text-decoration:none}
+.app-header .brand img{width:2.5rem;height:2.5rem;border-radius:.4rem;display:block}
+.app-header .home-menu{display:flex;flex-wrap:wrap;gap:.35rem}
+.app-header .home-menu a,.app-header .home-menu span,.app-header .sign-out{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;padding:0 .85rem;border-radius:.4rem;border:1px solid var(--line);background:transparent;color:var(--text);font:650 1rem/1.2 inherit;text-decoration:none;cursor:pointer}
+.app-header .home-menu span{color:var(--muted);cursor:default}
+.app-header .home-menu a:hover,.app-header .sign-out:hover{border-color:var(--bright);color:var(--bright)}
+.app-header .home-menu a:focus-visible,.app-header .sign-out:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
+.app-header .home-menu a[aria-current="page"]{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:650}
+.app-header .menu-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.app-header form{margin:0}
+.app-header .sign-out{font-weight:650}
+.workspace-sync{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 24px;background:var(--panel);border-bottom:1px solid var(--line);color:var(--text);font:16px system-ui,sans-serif}
+.workspace-sync button,.workspace-sync a.workspace-tool{display:inline-flex;align-items:center;gap:.4rem;min-height:2.5rem;padding:0 .85rem;border-radius:.4rem;border:1px solid var(--line);background:transparent;color:var(--text);font:650 1rem/1.2 inherit;text-decoration:none;cursor:pointer}
+.workspace-sync button:hover,.workspace-sync a.workspace-tool:hover{border-color:var(--bright);color:var(--bright)}
+.workspace-sync button:focus-visible,.workspace-sync a.workspace-tool:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
+.workspace-sync .menu-icon{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+@media print{.app-header,.workspace-sync{display:none}}

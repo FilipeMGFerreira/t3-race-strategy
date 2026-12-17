@@ -1,0 +1,238 @@
+{% extends "race/base.html" %}
+{% block title %}Admin · T3 Racing{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<nav class="home-menu" aria-label="Admin">
+{% for key, label in goals %}
+<a href="{% url 'accounts' %}{% if key != 'users' %}?goal={{ key }}{% endif %}"{% if key == nav_goal %} aria-current="page"{% endif %}>{{ label }}</a>
+{% endfor %}
+</nav>
+{% if notice %}<p role="alert">{{ notice }}</p>{% endif %}
+{% if goal == "users" %}
+<section>
+<div class="section-head"><h2>Users</h2><a class="button" href="{% url 'accounts' %}?add=1">Add new user</a></div>
+<p class="muted">Every account, its name, role, and the cars it belongs to.</p>
+<div class="table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">Account</th><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Cars</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr{% if row.user == request.user %} class="is-you"{% endif %}>
+<td><span class="who">{% include "race/avatar.html" with row=row %}<span><strong>{{ row.user.get_username }}</strong>{% if row.user == request.user %}<span class="note">Signed in</span>{% endif %}<br><a href="{% url 'accounts' %}?goal=details&amp;user={{ row.user.pk }}">Details</a></span></span></td>
+<td>{% if row.display_name %}{{ row.display_name }}{% else %}—{% endif %}</td>
+<td>{{ row.role_label }}</td>
+<td>{% if row.memberships %}{% for member in row.memberships %}<div>{{ member.workspace.name }}{% if member.driver_name %} · {{ member.driver_name }}{% endif %}</div>{% endfor %}{% else %}—{% endif %}</td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% elif goal == "add" %}
+<section>
+<div class="section-head"><h2>Add new user</h2><a href="{% url 'accounts' %}">Back to users</a></div>
+<p class="muted">Create an account and choose its role. There is no public signup.</p>
+<form method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="add">
+<input type="hidden" name="action" value="create">
+{{ create_form.as_p }}
+<button>Create account</button>
+</form>
+</section>
+{% elif goal == "details" and selected %}
+<section>
+<div class="section-head">
+<h2>{{ selected.user.get_username }}</h2>
+<div class="row">
+{% if selected.user != request.user %}
+<button type="button" class="danger with-icon" data-open="delete-account">{% include "race/action_icon.html" with icon="delete" %}<span>Delete account</span></button>
+{% endif %}
+<a href="{% url 'accounts' %}">Back to users</a>
+</div>
+</div>
+<div class="detail-head">
+{% include "race/avatar.html" with row=selected large=True %}
+<div>
+<p><strong>{{ selected.user.get_username }}</strong> · {{ selected.role_label }}</p>
+<p class="muted">{% if selected.memberships %}{% for member in selected.memberships %}{{ member.workspace.name }}{% if member.driver_name %} · {{ member.driver_name }}{% endif %}{% if not forloop.last %}, {% endif %}{% endfor %}{% else %}No workspace{% endif %}</p>
+</div>
+</div>
+<form method="post" enctype="multipart/form-data">{% csrf_token %}
+<input type="hidden" name="goal" value="details">
+<input type="hidden" name="action" value="details">
+<input type="hidden" name="user" value="{{ selected.user.pk }}">
+<label>Name <input name="display_name" value="{{ details_form.display_name.value|default:'' }}" maxlength="80"></label>
+{{ details_form.display_name.errors }}
+<label>Email <input name="email" type="email" value="{{ details_form.email.value|default:'' }}" autocomplete="off"></label>
+{{ details_form.email.errors }}
+<label>Avatar <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+<p class="muted">PNG, JPEG, or WebP. 1.5 MB or smaller.</p>
+{{ details_form.avatar.errors }}
+{% if selected.avatar_url %}<label class="row"><input type="checkbox" name="clear_avatar"> Remove avatar</label>{% endif %}
+<button>Save details</button>
+</form>
+{% if selected.user != request.user %}
+<dialog id="delete-account" aria-labelledby="delete-title" aria-describedby="delete-copy">
+<form method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="details">
+<input type="hidden" name="action" value="delete">
+<input type="hidden" name="user" value="{{ selected.user.pk }}">
+<h2 id="delete-title">Delete account</h2>
+<p id="delete-copy">Delete <strong>{{ selected.user.get_username }}</strong>? This removes the account and cannot be undone.</p>
+<div class="dialog-actions">
+<button type="button" class="quiet" data-close>Cancel</button>
+<button class="danger">Delete account</button>
+</div>
+</form>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("delete-account");
+  var open = document.querySelector("[data-open=delete-account]");
+  if (!dialog || !open) return;
+  open.addEventListener("click", function () { dialog.showModal(); });
+  dialog.querySelector("[data-close]").addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("click", function (event) {
+    var box = dialog.getBoundingClientRect();
+    var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    if (outside) dialog.close();
+  });
+})();
+</script>
+{% else %}
+<p class="muted">The account you are signed in with cannot be deleted.</p>
+{% endif %}
+</section>
+{% elif goal == "roles" %}
+<section>
+<h2>Roles</h2>
+<p class="muted">One role covers the whole account. Permissions for each role are set under Access.</p>
+<div class="table-wrap">
+<table class="admin-table">
+<colgroup><col class="account"><col class="field"><col class="action"></colgroup>
+<thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Action</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr{% if row.user == request.user %} class="is-you"{% endif %}>
+<td>
+<form id="role-{{ row.user.pk }}" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="roles">
+<input type="hidden" name="action" value="role">
+<input type="hidden" name="user" value="{{ row.user.pk }}">
+</form>
+<strong>{{ row.user.get_username }}</strong>
+</td>
+<td>
+<select name="role" form="role-{{ row.user.pk }}" aria-label="Role for {{ row.user.get_username }}">
+{% for value, label in roles %}<option value="{{ value }}"{% if value == row.role %} selected{% endif %}>{{ label }}</option>{% endfor %}
+</select>
+</td>
+<td class="action"><button form="role-{{ row.user.pk }}">Save role</button></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% elif goal == "access" %}
+<section>
+<h2>Access</h2>
+<p class="muted">Permissions belong to roles. Every account with that role gets the same access. Tick Defaults to restore a role’s preset.</p>
+<div class="table-wrap">
+<table class="admin-table access-table">
+<thead>
+<tr>
+<th scope="col">Role</th>
+{% for key, label in permission_labels %}<th scope="col">{{ label }}</th>{% endfor %}
+<th scope="col">Reset</th>
+<th scope="col">Action</th>
+</tr>
+</thead>
+<tbody>
+{% for row in access_rows %}
+<tr>
+<td>
+<form id="access-{{ row.role }}" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="access">
+<input type="hidden" name="action" value="access">
+<input type="hidden" name="role" value="{{ row.role }}">
+</form>
+<strong>{{ row.role_label }}</strong>
+</td>
+{% for perm in row.permissions %}
+<td class="check">
+<input type="checkbox" name="{{ perm.key }}" form="access-{{ row.role }}" value="1"{% if perm.on %} checked{% endif %} aria-label="{{ perm.label }} for {{ row.role_label }}">
+</td>
+{% endfor %}
+<td class="check">
+<label class="quiet"><input type="checkbox" name="apply_defaults" form="access-{{ row.role }}" value="1" aria-label="Reset {{ row.role_label }} to defaults"> Defaults</label>
+</td>
+<td class="action"><button form="access-{{ row.role }}">Save</button></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% elif goal == "passwords" %}
+<section>
+<h2>Passwords</h2>
+<p class="muted">Set a new password. The person uses it at the next sign-in.</p>
+<div class="table-wrap">
+<table class="admin-table">
+<colgroup><col class="account"><col class="field"><col class="field"><col class="action"></colgroup>
+<thead><tr><th scope="col">Account</th><th scope="col">New password</th><th scope="col">Confirm</th><th scope="col">Action</th></tr></thead>
+<tbody>
+{% for row in rows %}
+<tr{% if row.user == request.user %} class="is-you"{% endif %}>
+<td>
+<form id="password-{{ row.user.pk }}" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="passwords">
+<input type="hidden" name="action" value="password">
+<input type="hidden" name="user" value="{{ row.user.pk }}">
+</form>
+<strong>{{ row.user.get_username }}</strong>
+</td>
+<td><input name="password1" type="password" form="password-{{ row.user.pk }}" autocomplete="new-password" required aria-label="New password for {{ row.user.get_username }}"></td>
+<td><input name="password2" type="password" form="password-{{ row.user.pk }}" autocomplete="new-password" required aria-label="Confirm password for {{ row.user.get_username }}"></td>
+<td class="action"><button form="password-{{ row.user.pk }}">Set password</button></td>
+</tr>
+{% endfor %}
+</tbody>
+</table>
+</div>
+</section>
+{% elif goal == "memberships" %}
+<section>
+<h2>Memberships</h2>
+<p class="muted">Remove an account from a car. A driver can then be attached to another car.</p>
+{% if has_memberships %}
+<div class="table-wrap">
+<table class="admin-table">
+<colgroup><col class="account"><col class="role"><col><col><col class="action"></colgroup>
+<thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Car</th><th scope="col">Roster name</th><th scope="col">Action</th></tr></thead>
+<tbody>
+{% for row in rows %}{% for member in row.memberships %}
+<tr{% if row.user == request.user %} class="is-you"{% endif %}>
+<td>
+<form id="member-{{ member.pk }}" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="memberships">
+<input type="hidden" name="action" value="detach">
+<input type="hidden" name="membership" value="{{ member.pk }}">
+</form>
+<strong>{{ row.user.get_username }}</strong>
+</td>
+<td>{{ row.role_label }}</td>
+<td>{{ member.workspace.name }}</td>
+<td>{% if member.driver_name %}{{ member.driver_name }}{% else %}—{% endif %}</td>
+<td class="action"><button class="quiet" form="member-{{ member.pk }}">Remove from workspace</button></td>
+</tr>
+{% endfor %}{% endfor %}
+</tbody>
+</table>
+</div>
+{% else %}<p>No one is on a workspace.</p>{% endif %}
+</section>
+{% endif %}
+{% endblock %}

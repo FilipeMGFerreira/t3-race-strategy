@@ -1,0 +1,7 @@
+{% if home_menu %}
+<nav class="home-menu" aria-label="Home">
+{% for item in home_menu %}
+{% if item.url %}<a href="{{ item.url }}"{% if item.current %} aria-current="page"{% endif %}>{% include "race/menu_icon.html" %}{{ item.label }}</a>{% else %}<span aria-disabled="true">{% include "race/menu_icon.html" %}{{ item.label }}</span>{% endif %}
+{% endfor %}
+</nav>
+{% endif %}

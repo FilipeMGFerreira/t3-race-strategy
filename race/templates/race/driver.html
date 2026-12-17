@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en" data-theme="{{ theme }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ driver_name|default:"Driver" }} · {{ space.name }}</title>
+<style>
+{{ theme_style|safe }}
+{% include "race/header_styles.html" %}
+:root{color-scheme:dark;font:16px/1.4 system-ui,sans-serif;background:var(--base);color:var(--text)}
+body{margin:0}
+a{color:var(--bright)}
+.driver-shell,main{max-width:980px;margin:auto;padding:1rem}
+.driver-shell{display:flex;flex-direction:column;align-items:stretch;gap:.85rem}
+button{font:inherit;min-height:2.75rem;padding:0 .85rem;border-radius:.35rem;border:1px solid var(--edge);color:var(--ink);background:var(--accent);font-weight:650;cursor:pointer}
+button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
+.welcome{display:flex;align-items:center;gap:1rem}
+.welcome h1{margin:0;font-size:1.8rem;line-height:1.05}
+.welcome .car-line,.welcome .weight-line{margin:.25rem 0 0;color:var(--muted)}
+.welcome .weight-line strong{color:var(--bright);font-variant-numeric:tabular-nums}
+.avatar{width:2.25rem;height:2.25rem;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--wash);color:var(--bright);font-weight:650;flex:none}
+.avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+.avatar.large{width:4.5rem;height:4.5rem;font-size:1.45rem}
+h1{margin:0;font-size:1.6rem}
+.hero{margin:0;font-size:clamp(3.2rem,12vw,6rem);font-weight:750;letter-spacing:-.04em;line-height:.9;font-variant-numeric:tabular-nums}
+.kicker{margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:.78rem}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:1rem 0}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+article,section.panel{background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:1rem}
+.place,#hours{margin:.2rem 0;font-weight:750;line-height:1.1}
+.place{font-size:clamp(2.6rem,8vw,4.2rem)}
+#hours{font-size:1.8rem}
+.rule{border:0;border-top:1px solid var(--line);margin:.8rem 0}
+ol{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:3.2rem 1fr auto;gap:.6rem;align-items:center;padding:.35rem .2rem}
+li.you{background:var(--wash);border-radius:.4rem;font-weight:700}
+table{width:100%;border-collapse:collapse}
+th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+tr.now td{color:#faffb5}
+.note{color:#ffcb98}
+@media(max-width:720px){.grid,.cards{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+{% include "race/app_header.html" %}
+<div class="driver-shell">
+{% if greeting %}
+<div class="welcome">
+{% include "race/avatar.html" with row=greeting large=True %}
+<div>
+<p class="kicker">Welcome</p>
+<h1>{{ greeting.welcome_name }}</h1>
+<p class="car-line">#{{ space.car_number }} · {{ space.name }}</p>
+{% if not waiting %}<p class="weight-line">Weight <strong id="driver-weight">{% if driver_weight %}{{ driver_weight }}{% else %}Not set{% endif %}</strong></p>{% endif %}
+</div>
+</div>
+{% else %}
+<h1>Driver area</h1>
+{% endif %}
+</div>
+<main>
+{% if waiting %}
+<section class="panel">
+<p>An engineer still has to set your name on this car.</p>
+</section>
+{% else %}
+<p class="kicker" id="countdown-label">Until you get in</p>
+<p class="hero" id="countdown">—</p>
+<p class="kicker" id="session-name">Waiting for timing</p>
+<div class="grid">
+<article><p class="kicker">Hours until the car</p><p id="hours">—</p></article>
+<article><p class="kicker">Next stint</p><p id="next-stint">—</p></article>
+<article><p class="kicker">Best lap this session</p><p class="place" id="best-lap">—</p></article>
+</div>
+<div class="cards">
+<article>
+<p class="kicker">Overall</p>
+<p class="place" id="overall-place">—</p>
+<p class="kicker" id="overall-of"></p>
+<hr class="rule">
+<ol id="overall-lines"></ol>
+</article>
+<article>
+<p class="kicker" id="class-kicker">Class</p>
+<p class="place" id="class-place">—</p>
+<p class="kicker" id="class-of"></p>
+<hr class="rule">
+<ol id="class-lines"></ol>
+</article>
+</div>
+<section class="panel">
+<h2>Your stints</h2>
+<p id="name-note" class="note" hidden>This name is not in the saved driver list, so the plan is empty until the spelling matches.</p>
+<p id="stint-empty">No stints for this name yet.</p>
+<div style="overflow-x:auto">
+<table>
+<thead><tr><th>Stint</th><th>Start</th><th>Finish</th><th>Drive</th><th>After</th><th></th></tr></thead>
+<tbody id="stints"></tbody>
+</table>
+</div>
+</section>
+<script>window.t3Driver = {{ boot|safe }};</script>
+<script>{{ proposal|safe }}</script>
+<script>{{ driver_script|safe }}</script>
+{% endif %}
+</main>
+</body>
+</html>

@@ -1,0 +1,13 @@
+<fieldset class="theme-pick">
+<legend>Theme color</legend>
+<div class="theme-options">
+{% for value, label in field.field.choices %}
+<label data-theme="{{ value }}">
+<input type="radio" name="theme" value="{{ value }}"{% if field.value == value %} checked{% endif %}{% if forloop.first %} required{% endif %}>
+<span class="chip" aria-hidden="true"></span>
+<span>{{ label }}</span>
+</label>
+{% endfor %}
+</div>
+</fieldset>
+{{ field.errors }}
