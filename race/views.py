@@ -18,18 +18,22 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.crypto import salted_hmac
+from django.utils.crypto import get_random_string, salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
+from .feeds import replay_snapshot
 from .forms import (
     AccountDetailsForm, AccountRoleForm, AddByRoleForm, AddDriverForm, AdminPasswordForm,
-    CreateAccountForm, InvitationForm, RoleAccessForm, WorkspaceForm,
+    CreateAccountForm, InvitationForm, RoleAccessForm, TeamMessageForm, TelegramChannelForm, WorkspaceForm,
 )
-from .models import Invitation, Membership, Profile, RoleAccess, Section, SignInWindow, Workspace
-from .replay import PortimaoReplay
+from .models import (
+    Acknowledgement, Invitation, Membership, Profile, RoleAccess, Section, SignInWindow, TelegramBot, TelegramChannel,
+    TelegramDelivery, TelegramFoundChannel, Workspace,
+)
 from .settings import BASE
 from .shanghai import shanghai_snapshot
+from .telegram import latest_test, queue_reminder, queue_team_message, queue_test, reminders, team_text
 from .themes import paint_dashboard
 
 SHARED = frozenset({
@@ -43,7 +47,6 @@ STORAGE_SCRIPT = (BASE / "race/assets/storage.js").read_text(encoding="utf-8")  
 PROPOSAL_SCRIPT = (BASE / "race/assets/proposal.js").read_text(encoding="utf-8")  # pit stop counts
 BOARD_SCRIPT = (BASE / "race/assets/board.js").read_text(encoding="utf-8")  # shared app header
 DRIVER_SCRIPT = (BASE / "race/assets/driver.js").read_text(encoding="utf-8")
-REPLAY = PortimaoReplay()
 User = get_user_model()
 
 
@@ -370,11 +373,11 @@ def workspaces(request):
     entries = []
     if perms.can_admin:
         own = {member.workspace_id: member for member in Membership.objects.filter(user=request.user)}
-        spaces = Workspace.objects.order_by("name")
+        spaces = Workspace.objects.select_related("telegram").order_by("name")
         for space in spaces:
             entries.append(workspace_entry(space, own.get(space.pk), profile))
     else:
-        memberships = Membership.objects.filter(user=request.user).select_related("workspace").order_by("workspace__name")
+        memberships = Membership.objects.filter(user=request.user).select_related("workspace__telegram").order_by("workspace__name")
         entries = [workspace_entry(member.workspace, member, profile) for member in memberships]
     empty = (
         "An engineer still has to attach you to a car."
@@ -389,13 +392,22 @@ def workspaces(request):
     })
 
 
-def attached_driver_names(space):
-    return list(
-        Membership.objects.filter(workspace=space, user__profile__role=Profile.Role.DRIVER)
-        .exclude(driver_name="")
-        .order_by("driver_name")
-        .values_list("driver_name", flat=True)
-    )
+def driver_card(user, roster):
+    row = account_row(user, [])
+    return {**row, "roster": roster, "initials": (row["display_name"] or roster)[:1].upper()}
+
+
+def attached_drivers(space):
+    """The car's drivers for its card: photo or initial, account name, and roster name."""
+    members = (Membership.objects.filter(workspace=space, user__profile__role=Profile.Role.DRIVER)
+               .exclude(driver_name="").select_related("user__profile").order_by("driver_name"))
+    return [driver_card(member.user, member.driver_name) for member in members]
+
+
+def driver_photos(space):
+    members = Membership.objects.filter(workspace=space).exclude(driver_name="").exclude(user__profile__avatar="")
+    return {name.strip(): reverse("account_avatar", args=[user_id])
+            for name, user_id in members.filter(user__profile__isnull=False).values_list("driver_name", "user_id")}
 
 
 def workspace_entry(space, member, profile):
@@ -403,19 +415,21 @@ def workspace_entry(space, member, profile):
     can_driver = perms.can_driver_area
     can_manage = perms.can_manage and (perms.can_admin or member is not None)
     driver_name = member.driver_name if member else ""
-    if can_driver:
-        driver_label = driver_name
-    elif perms.can_edit or can_manage:
-        driver_label = ", ".join(attached_driver_names(space))
+    sees_drivers = not can_driver and (perms.can_edit or can_manage)
+    if sees_drivers:
+        drivers = attached_drivers(space)
+    elif can_driver and driver_name:
+        drivers = [driver_card(profile.user, driver_name)]
     else:
-        driver_label = ""
+        drivers = []
     return {
         "workspace": space,
         "driver_name": driver_name,
-        "driver_label": driver_label,
-        "driver_url": reverse("driver", args=[space.pk]) if can_driver else "",
+        "drivers": drivers,
+        "no_drivers": sees_drivers and not drivers,
         "desk_url": reverse("dashboard", args=[space.pk]),
-        "show_driver": can_driver,
+        "telegram_url": space.telegram.subscribe_url if hasattr(space, "telegram") else "",
+        "telegram_nudge": hasattr(space, "telegram") and space.telegram.nudges(profile.user),
         "show_desk": perms.can_view_desk,
         "show_pit": perms.can_view_pit,
         "can_edit": perms.can_edit,
@@ -440,6 +454,8 @@ def boot_payload(request, gate):
         id=str(space.id), user=request.user.pk, role=gate.role, canEdit=gate.can_edit,
         name=space.name, epoch=space.started_at.isoformat(), driverUrl=driver_url, adminUrl=admin_url,
         boardUrl=reverse("board", args=[space.pk]) if gate.can_view_pit else "",
+        messageUrl=reverse("telegram", args=[space.pk]) + "#message"
+        if gate.can_manage and TelegramChannel.objects.filter(workspace=space).exists() else "",
         stateUrl=reverse("state", args=[space.pk]), timingUrl=reverse("timing", args=[space.pk]),
         csrf=get_token(request), sections=workspace_sections(space.pk),
         source=dict(mode=space.source, label=space.get_source_display()),
@@ -472,9 +488,11 @@ def board(request, workspace_id):
         car=space.car_number,
         timingUrl=reverse("timing", args=[space.pk]), stateUrl=reverse("state", args=[space.pk]),
         dashboardUrl=reverse("dashboard", args=[space.pk]) if gate.can_view_desk else "",
+        driverPhotos=driver_photos(space),
     )
     return render(request, "race/board.html", {
         "boot": script_json(boot), "proposal": PROPOSAL_SCRIPT, "board_script": BOARD_SCRIPT,
+        "desk_url": boot["dashboardUrl"],
     })
 
 
@@ -548,10 +566,7 @@ def timing(request, workspace_id):
         return JsonResponse(shanghai_snapshot())
     if space.source != Workspace.Source.REPLAY:
         raise Http404
-    age = max(0, (timezone.now()-space.started_at).total_seconds())
-    snapshot = REPLAY.snapshot(age=age)
-    snapshot["session"] = f"{space.pk}:{space.started_at.isoformat()}:{snapshot['session']}"
-    return JsonResponse(snapshot)
+    return JsonResponse(replay_snapshot(space))
 
 
 @login_required
@@ -562,6 +577,185 @@ def restart(request, workspace_id):
         raise Http404
     Workspace.objects.filter(pk=workspace_id).update(started_at=timezone.now())
     return redirect("dashboard", workspace_id=workspace_id)
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def telegram(request, workspace_id):
+    gate = access(request, workspace_id)
+    if not gate.can_manage:
+        raise Http404
+    space = gate.workspace
+    channel = TelegramChannel.objects.filter(workspace=space).first()
+    drivers = workspace_drivers(space)
+    if request.method == "POST" and channel and "remind" in request.POST:
+        return send_reminder(request, channel, drivers)
+    names = [person_name(user) for user in drivers]
+    message_form = TeamMessageForm(request.POST or None, initial={"nonce": get_random_string(24)}, drivers=[
+        # Two drivers with the same name are told apart by their account.
+        (user.pk, f"{name} ({user.get_username()})" if names.count(name) > 1 else name)
+        for user, name in zip(drivers, names)
+    ])
+    if request.method == "POST" and channel is None:
+        return redirect("telegram", workspace_id=space.pk)
+    if message_form.is_valid():
+        values = message_form.cleaned_data
+        one = next((user for user in drivers if str(user.pk) == values["to"]), None)
+        asked = [one] if one else drivers if values["to"] == "all" else []
+        row = queue_team_message(
+            channel, values["text"], person_name(request.user), values["nonce"],
+            drivers=asked, driver_url=request.build_absolute_uri(reverse("driver", args=[space.pk])),
+            only=person_name(one) if one else "", ask=values["ask"],
+        )
+        return redirect(f"{reverse('telegram', args=[space.pk])}?sent={row.pk}")
+    sent = request.GET.get("sent", "")
+    return render(request, "race/telegram.html", {
+        "space": space, "channel": channel, "message_form": message_form,
+        "has_drivers": bool(drivers),
+        "sent": channel.deliveries.filter(pk=sent).first() if channel and sent.isdecimal() and len(sent) < 19 else None,
+        "requests": acknowledgement_rows(channel, drivers) if channel else [],
+    })
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def telegram_settings(request, workspace_id):
+    """The channel form shown in the dialog on the workspace list."""
+    gate = access(request, workspace_id)
+    if not gate.can_manage:
+        raise Http404
+    space = gate.workspace
+    channel = TelegramChannel.objects.filter(workspace=space).first()
+    action = request.POST.get("action") if request.method == "POST" else None
+    if action not in (None, "save", "test", "disconnect"):
+        return HttpResponseBadRequest("Choose an action.")
+    form = TelegramChannelForm(request.POST) if action == "save" else None
+    saved = False
+    if action == "disconnect" and channel:
+        channel.delete()
+        channel = None
+    elif action == "test" and channel:
+        queue_test(channel)
+    elif action == "save" and form.is_valid():
+        previous = channel.chat_id if channel else ""
+        channel = save_channel(space, channel, form.cleaned_data)
+        if channel.chat_id != previous:
+            queue_test(channel)
+        form, saved = None, True
+    if form is None:
+        form = TelegramChannelForm(initial={
+            "channel": channel.chat_id, "invite_url": channel.invite_url,
+            "scope": channel.scope, "language": channel.language, "enabled": channel.enabled,
+        } if channel else None)
+    return render(request, "race/telegram_settings.html", {
+        "space": space, "channel": channel, "form": form, "saved": saved,
+        "subscribe_url": channel.subscribe_url if channel else "",
+        "bot": TelegramBot.objects.values_list("username", flat=True).first(),
+        "found": [] if channel else free_channels(),
+        "test": latest_test(channel) if channel else None,
+    })
+
+
+def free_channels():
+    """Channels the bot can post in that no workspace uses yet."""
+    used = set(TelegramChannel.objects.values_list("chat_id", flat=True))
+    return [item for item in TelegramFoundChannel.objects.order_by("-id")
+            if item.chat_id not in used and item.value not in used]
+
+
+def save_channel(space, channel, values):
+    defaults = {"chat_id": values["channel"], "invite_url": values["invite_url"],
+                "scope": values["scope"], "enabled": values["enabled"]}
+    if values["language"]:
+        defaults["language"] = values["language"]
+    if channel and (channel.chat_id != values["channel"] or channel.enabled != values["enabled"]):
+        # A different, paused or resumed channel drops its queue and later starts from that moment.
+        defaults.update(baseline_session="", last_error="")
+        channel.deliveries.filter(status=TelegramDelivery.Status.PENDING).update(
+            status=TelegramDelivery.Status.SKIPPED)
+    moved = channel is not None and channel.chat_id != values["channel"]
+    channel = TelegramChannel.objects.update_or_create(workspace=space, defaults=defaults)[0]
+    if moved:
+        channel.opened_by.clear()  # Nobody has opened the new channel yet.
+    return channel
+
+
+@login_required
+@require_POST
+def telegram_opened(request, workspace_id):
+    """Remember that this person used the Telegram button, so it stops blinking."""
+    channel = get_object_or_404(TelegramChannel, workspace=access(request, workspace_id).workspace)
+    channel.opened_by.add(request.user)
+    return HttpResponse(status=204)
+
+
+def person_name(user):
+    return profile_for(user).display_name or user.get_username()
+
+
+def workspace_drivers(space):
+    roles = RoleAccess.objects.filter(can_driver_area=True).values("role")
+    return list(User.objects.filter(membership__workspace=space, profile__role__in=roles)
+                .select_related("profile").order_by("username"))
+
+
+def send_reminder(request, channel, drivers):
+    """Send a message again for the drivers still on the car who have not acknowledged it."""
+    pk, _, number = request.POST["remind"].partition(":")
+    if not all(value.isdecimal() and len(value) < 19 for value in (pk, number)):
+        return HttpResponseBadRequest("Choose a message.")
+    delivery = get_object_or_404(channel.deliveries, pk=pk)
+    waiting = set(delivery.acknowledgements.filter(acknowledged_at=None).values_list("user_id", flat=True))
+    names = [person_name(user) for user in drivers if user.pk in waiting]
+    if names:
+        queue_reminder(channel, delivery, names, int(number))
+    return redirect(reverse("telegram", args=[channel.workspace_id]) + "#activity")
+
+
+def acknowledgement_rows(channel, drivers):
+    """The latest team messages that asked drivers to confirm, with who has and who has not."""
+    asked = (channel.deliveries.filter(acknowledgements__isnull=False).distinct()
+             .prefetch_related("acknowledgements__user__profile").order_by("-id")[:5])
+    on_car = {user.pk for user in drivers}
+    rows = []
+    for delivery in asked:
+        sent = list(reminders(delivery))
+        answers = sorted(delivery.acknowledgements.all(), key=lambda item: item.user.get_username())
+        waiting = any(item.acknowledged_at is None and item.user_id in on_car for item in answers)
+        rows.append({
+            "remind": f"{delivery.pk}:{len(sent)}" if waiting else "",
+            "reminders": len(sent), "reminder": sent[-1] if sent else None,
+            "text": delivery.text, "status": delivery.get_status_display(), "created_at": delivery.created_at,
+            "people": [{"name": person_name(item.user), "at": item.acknowledged_at} for item in answers],
+            "done": sum(item.acknowledged_at is not None for item in answers), "total": len(answers),
+        })
+    return rows
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def driver_notices(request, workspace_id):
+    """The signed-in driver's open requests. A post confirms one of them."""
+    gate = access(request, workspace_id)
+    if not gate.can_driver_area or not gate.membership:
+        raise Http404
+    own = Acknowledgement.objects.filter(user=request.user, delivery__channel__workspace=gate.workspace)
+    if request.method == "POST":
+        try:
+            chosen = own.filter(pk=int(request.POST.get("id", "")))
+        except ValueError:
+            return HttpResponseBadRequest("Choose a message.")
+        if not chosen.exists():
+            raise Http404
+        chosen.filter(acknowledged_at=None).update(acknowledged_at=timezone.now())
+    return JsonResponse({"notices": [
+        {"id": item.pk, "text": team_text(item.delivery), "at": item.delivery.created_at.isoformat(),
+         "reminded": [row.created_at.isoformat() for row in reminders(item.delivery)][-1:]}
+        for item in own.filter(acknowledged_at=None).select_related("delivery").order_by("-id")
+    ]})
 
 
 def invite_digest(token):

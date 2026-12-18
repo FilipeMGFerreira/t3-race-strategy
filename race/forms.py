@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
@@ -5,7 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from .avatars import prepare_avatar
-from .models import Profile, Workspace
+from .models import Profile, TelegramChannel, Workspace
 
 User = get_user_model()
 
@@ -21,6 +23,71 @@ class WorkspaceForm(forms.ModelForm):
         if not 1 <= number <= 9999:
             raise forms.ValidationError("Enter a car number from 1 to 9999.")
         return number
+
+
+class TeamMessageForm(forms.Form):
+    text = forms.CharField(
+        max_length=1000, label="Message", error_messages={"required": "Write a message first."},
+        widget=forms.Textarea(attrs={"rows": 4}),
+    )
+    # Blank is the whole team, with nobody asked to acknowledge.
+    to = forms.ChoiceField(required=False, label="For", error_messages={
+        "invalid_choice": "That driver is no longer on this car. Choose again."})
+    # Only for drivers: they confirm in their driver area.
+    ask = forms.BooleanField(required=False, initial=True, label="Ask for acknowledgement")
+    # One value per opened form, so a double click sends the message once.
+    nonce = forms.RegexField(r"^[A-Za-z0-9]{24}$", widget=forms.HiddenInput)
+
+    def __init__(self, *args, drivers=(), **kwargs):
+        """Take the car's drivers as (user id, name) pairs."""
+        super().__init__(*args, **kwargs)
+        everyone = [("all", "All drivers")] if drivers else []
+        self.fields["to"].choices = [("", "Whole team"), *everyone, *((str(pk), name) for pk, name in drivers)]
+
+
+class TelegramChannelForm(forms.Form):
+    channel = forms.CharField(
+        max_length=200, error_messages={"required": "Choose a channel first."},
+        help_text="The link of any post in the channel, or a public channel's @name.",
+    )
+    invite_url = forms.CharField(
+        max_length=200, required=False,
+        help_text="In Telegram, open the channel's info and copy its link. It starts with https://t.me/+. Everyone in this workspace can see it.",
+    )
+    scope = forms.ChoiceField(choices=TelegramChannel.Scope.choices, initial=TelegramChannel.Scope.OURS)
+    # Blank, from a page opened before this choice existed, keeps the current language.
+    language = forms.ChoiceField(
+        choices=TelegramChannel.Language.choices, required=False, initial=TelegramChannel.Language.ENGLISH)
+    enabled = forms.BooleanField(required=False, initial=True)
+
+    def clean_channel(self):
+        value = self.cleaned_data["channel"].strip()
+        link = re.sub(r"^(?:https?://)?(?:www\.)?t(?:elegram)?\.me/", "", value, flags=re.I)
+        if re.fullmatch(r"-100\d{5,15}", value):
+            return value
+        private = re.fullmatch(r"c/(\d{5,15})(?:/.*)?", link)
+        if private:
+            return "-100" + private[1]
+        if link.startswith("+") or link.lower().startswith("joinchat/"):
+            raise forms.ValidationError("That is an invite link. Put it below, and here paste the link of a post in the channel.")
+        public = re.fullmatch(r"@?([A-Za-z]\w{3,31})(?:/\d+)?/?", link, flags=re.ASCII)
+        if public:
+            return "@" + public[1]
+        raise forms.ValidationError("Enter a channel @name or the link of a post in the channel.")
+
+    def clean(self):
+        cleaned = super().clean()
+        chat = cleaned.get("channel")
+        invite = (cleaned.get("invite_url") or "").strip()
+        if not chat:
+            return cleaned
+        if chat.startswith("@"):
+            cleaned["invite_url"] = "https://t.me/" + chat[1:]
+        elif re.fullmatch(r"https://t\.me/(?:\+|joinchat/)[A-Za-z0-9_-]+", invite):
+            cleaned["invite_url"] = invite
+        else:
+            self.add_error("invite_url", "Paste the private channel's invite link. It starts with https://t.me/+")
+        return cleaned
 
 
 INVITE_ROLES = (Profile.Role.ENGINEER, Profile.Role.DRIVER, Profile.Role.GUEST)

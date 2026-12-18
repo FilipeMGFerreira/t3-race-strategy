@@ -1,11 +1,13 @@
 {% extends "race/base.html" %}
 {% block title %}Sign in · T3 Racing{% endblock %}
+{% block header %}{% endblock %}
+{% block main_class %}sign-in-page{% endblock %}
 {% block content %}
 <section class="sign-in">
-<h1>Sign in</h1>
-{% if error %}<p role="alert">{{ error }}</p>{% endif %}
-<form method="post">{% csrf_token %}
-{% if form.non_field_errors %}{{ form.non_field_errors }}{% endif %}
+<img class="sign-in-logo" src="{% url 'logo' %}" alt="T3 Racing" width="96" height="96">
+<h1 class="sr-only">Sign in</h1>
+{% if error or form.non_field_errors %}<div class="sign-in-error" role="alert">{% if error %}{{ error }}{% endif %}{{ form.non_field_errors }}</div>{% endif %}
+<form method="post" id="sign-in-form">{% csrf_token %}
 <div class="field">
 <label for="{{ form.username.id_for_label }}">Username</label>
 {{ form.username }}
@@ -13,12 +15,33 @@
 </div>
 <div class="field">
 <label for="{{ form.password.id_for_label }}">Password</label>
-{{ form.password }}
+<div class="password">{{ form.password }}<button type="button" id="show-password" aria-pressed="false" aria-label="Show password" aria-controls="{{ form.password.id_for_label }}" hidden>Show</button></div>
 {{ form.password.errors }}
 </div>
 <input type="hidden" name="next" value="{{ next }}">
-<button>Sign in</button>
-<p class="muted">New engineers can create an account from a workspace invitation.</p>
+<button id="sign-in-button">Sign in</button>
 </form>
+<p class="muted">No account yet? Open the invitation link you received for your workspace.</p>
 </section>
+<script>
+(function () {
+  const password = document.getElementById("{{ form.password.id_for_label }}");
+  const show = document.getElementById("show-password");
+  const submit = document.getElementById("sign-in-button");
+  function reveal(visible) {
+    password.type = visible ? "text" : "password";
+    show.textContent = visible ? "Hide" : "Show";
+    show.setAttribute("aria-pressed", String(visible));
+  }
+  show.hidden = false;
+  show.addEventListener("click", function () { reveal(password.type === "password"); password.focus(); });
+  document.getElementById("sign-in-form").addEventListener("submit", function () {
+    reveal(false); // So the browser saves it as a password.
+    submit.disabled = true;
+    submit.textContent = "Signing in…";
+  });
+  // Coming back with the Back button restores the page as it was left.
+  window.addEventListener("pageshow", function () { submit.disabled = false; submit.textContent = "Sign in"; });
+})();
+</script>
 {% endblock %}

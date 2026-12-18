@@ -24,21 +24,99 @@ button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 h1{margin:0;font-size:1.6rem}
 .hero{margin:0;font-size:clamp(3.2rem,12vw,6rem);font-weight:750;letter-spacing:-.04em;line-height:.9;font-variant-numeric:tabular-nums}
 .kicker{margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:.78rem}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:1rem 0}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:1rem 0}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
 article,section.panel{background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:1rem}
-.place,#hours{margin:.2rem 0;font-weight:750;line-height:1.1}
+.place,.stat{margin:.2rem 0;font-weight:750;line-height:1.1}
 .place{font-size:clamp(2.6rem,8vw,4.2rem)}
-#hours{font-size:1.8rem}
+.stat{font-size:1.5rem;font-variant-numeric:tabular-nums}
+section.panel{margin-top:.8rem}
+.stint-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}
+.stint-head h2{margin:0}
+.switch{display:inline-flex;gap:.2rem;padding:.2rem;border:1px solid var(--line);border-radius:.55rem;background:var(--base)}
+.switch .menu-icon{flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.switch button{display:inline-flex;align-items:center;justify-content:center;gap:.45rem;border:0;background:transparent;color:var(--text);border-radius:.4rem}
+.switch button[aria-pressed="true"]{background:var(--accent);color:var(--ink)}
+.stint-head + *,.stint-head ~ div{margin-top:.8rem}
+.stint-table strong{white-space:nowrap}
+.stint-table small{display:block;color:var(--muted);font-size:.78rem}
+.stint-table .basis{font-weight:650;color:var(--text)}
+.off-plan{display:block;font-size:.78rem;white-space:nowrap}
+.off-plan[data-off="more"]{color:#ffcb98}.off-plan[data-off="less"]{color:var(--bright)}.off-plan[data-off="none"]{font-weight:450}
+.stint-table[data-view="mine"] .c-driver{display:none}
+/* Finished stints step back, so the current and next ones stand out. */
+.stint-table tr[data-state="done"] td{opacity:.6;filter:grayscale(1)}
+.stint-table tr[data-state="done"] strong{font-weight:500}
+.stint-table tr[data-state="now"],.stint-table tr[data-state="pit"]{background:var(--wash)}
+.stint-table tr.mine td:first-child{box-shadow:inset 3px 0 var(--bright)}
+.pill{display:inline-flex;align-items:center;min-height:1.6rem;margin:.1rem .25rem .1rem 0;padding:0 .6rem;border:1px solid var(--line);border-radius:1rem;font-size:.82rem;font-weight:650;white-space:nowrap}
+.c-driver .pill{margin-left:.4rem}
+.pill[data-kind="short"],.pill[data-kind="next"]{border-color:var(--bright);color:var(--bright)}
+.pill[data-kind="long"],.pill[data-kind="pit"],.pill[data-kind="penalty"]{border-color:#ffcb98;color:#ffcb98}
+.pill[data-kind="now"]{border-color:#a9ef86;background:#a9ef86;color:#0b2410}
+.pill[data-kind="you"]{border-color:var(--accent);background:var(--accent);color:var(--ink)}
+.pill[data-kind="done"],.pill[data-kind="planned"],.pill[data-kind="finish"],.pill[data-kind="job"]{color:var(--muted)}
 .rule{border:0;border-top:1px solid var(--line);margin:.8rem 0}
 ol{list-style:none;margin:0;padding:0}
 li{display:grid;grid-template-columns:3.2rem 1fr auto;gap:.6rem;align-items:center;padding:.35rem .2rem}
 li.you{background:var(--wash);border-radius:.4rem;font-weight:700}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
-tr.now td{color:#faffb5}
+.team-card{grid-column:1 / -1}
+.team-table th{color:var(--muted);font-size:.78rem;font-weight:450}
+.team-table th,.team-table td{border:0;padding:.35rem .2rem}
+.team-table :is(th,td):nth-child(n+3){text-align:right;white-space:nowrap}
+.team-table td:nth-child(2){overflow-wrap:anywhere}
+.team-table .you{background:var(--wash);font-weight:700}
+.team-table .you td:first-child{border-radius:.4rem 0 0 .4rem}.team-table .you td:last-child{border-radius:0 .4rem .4rem 0}
 .note{color:#ffcb98}
-@media(max-width:720px){.grid,.cards{grid-template-columns:1fr}}
+.notice{margin:0 0 1rem;padding:1rem;background:var(--panel);border:2px solid #ffcb98;border-radius:.75rem}
+.notice p{margin:.3rem 0 .9rem;white-space:pre-line;font-size:1.15rem;overflow-wrap:anywhere}
+.notice button{min-height:3.25rem;width:100%;font-size:1.1rem}
+@media(max-width:720px){
+  .driver-shell,main{padding:.75rem}
+  .cards{grid-template-columns:1fr}
+  .grid{grid-template-columns:1fr 1fr;gap:.6rem}.stat{font-size:1.25rem}
+  .switch{display:flex;width:100%}.switch button{flex:1}
+  .avatar.large{width:3.5rem;height:3.5rem}
+  article,section.panel{padding:.85rem}
+  li{grid-template-columns:2.4rem minmax(0,1fr) auto;gap:.5rem}
+  li span{overflow-wrap:anywhere}li span:last-child{white-space:nowrap}
+  /* One block per stint: its number and status, a line per time with the plan next to it, then the stop. */
+  .stint-table,.stint-table tbody{display:block}
+  .stint-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .stint-table tr{display:grid;grid-template-columns:4.4rem 5.2rem auto 1fr;align-items:baseline;gap:.3rem .7rem;padding:.75rem .5rem;border-bottom:1px solid var(--line)}
+  .stint-table tr:last-child{border-bottom:0}
+  .stint-table tr::before,.stint-table tr::after{grid-row:3;color:var(--muted);font-size:.75rem}
+  .stint-table tr::before{content:attr(data-column);grid-column:2}
+  .stint-table tr[data-compare]::after{content:attr(data-compare);grid-column:3}
+  .stint-table td{padding:0;border:0;min-width:0}
+  .stint-table td::before{content:attr(data-label);color:var(--muted);font-size:.85rem}
+  .stint-table .c-number{grid-area:1 / 1 / 2 / 3;font-weight:700}
+  .stint-table .c-number::before{margin-right:.35rem;color:inherit;font-size:inherit}
+  .stint-table .c-state{grid-area:1 / 3 / 2 / -1;text-align:right}.c-state .pill{margin-right:0}
+  .stint-table .c-driver{grid-area:2 / 1 / 3 / -1;font-weight:600}
+  .stint-table .c-driver::before,.stint-table .c-state::before{content:none}
+  .stint-table .c-start,.stint-table .c-finish,.stint-table .c-drive{display:contents}
+  .stint-table .c-start::before,.stint-table .c-start > *{grid-row:4}
+  .stint-table .c-finish::before,.stint-table .c-finish > *{grid-row:5}
+  .stint-table .c-drive::before,.stint-table .c-drive > *{grid-row:6}
+  .stint-table .basis,.stint-table .race-time,.stint-table .planned span{display:none}
+  .stint-table td > strong{grid-column:2}
+  .stint-table .planned{grid-column:3;font-size:.9rem;font-variant-numeric:tabular-nums}
+  .stint-table .off-plan{grid-column:4;justify-self:end;font-size:.85rem}
+  .stint-table .c-stop{grid-area:7 / 1 / 8 / -1}
+  .stint-table .c-stop::before{margin-right:.5rem}
+  .stint-table tr[data-state="done"]{opacity:.6;filter:grayscale(1)}
+  .stint-table tr[data-state="done"] td{opacity:1;filter:none}
+  .stint-table tr.mine{box-shadow:inset 3px 0 var(--bright)}.stint-table tr.mine td:first-child{box-shadow:none}
+}
+@media(max-width:360px){
+  .team-table{font-size:.85rem}.team-table th{font-size:.7rem}
+  .stint-table tr{grid-template-columns:3.4rem 4.45rem auto 1fr;column-gap:.35rem;padding-inline:.35rem;font-size:.85rem}
+  .stint-table td::before{font-size:.75rem}.stint-table .planned,.stint-table .off-plan{font-size:.8rem}
+  .switch button{padding:0 .4rem;font-size:.95rem}
+}
 </style>
 </head>
 <body>
@@ -59,6 +137,7 @@ tr.now td{color:#faffb5}
 {% endif %}
 </div>
 <main>
+{% include "race/driver_notices.html" %}
 {% if waiting %}
 <section class="panel">
 <p>An engineer still has to set your name on this car.</p>
@@ -68,9 +147,10 @@ tr.now td{color:#faffb5}
 <p class="hero" id="countdown">—</p>
 <p class="kicker" id="session-name">Waiting for timing</p>
 <div class="grid">
-<article><p class="kicker">Hours until the car</p><p id="hours">—</p></article>
-<article><p class="kicker">Next stint</p><p id="next-stint">—</p></article>
-<article><p class="kicker">Best lap this session</p><p class="place" id="best-lap">—</p></article>
+<article><p class="kicker">Hours until the car</p><p class="stat" id="hours">—</p></article>
+<article><p class="kicker">Next stint</p><p class="stat" id="next-stint">—</p><p class="kicker" id="next-stint-number"></p></article>
+<article><p class="kicker">Driven this session</p><p class="stat" id="driven">—</p><p class="kicker" id="driven-plan"></p></article>
+<article><p class="kicker">Best lap this session</p><p class="stat" id="best-lap">—</p></article>
 </div>
 <div class="cards">
 <article>
@@ -87,14 +167,30 @@ tr.now td{color:#faffb5}
 <hr class="rule">
 <ol id="class-lines"></ol>
 </article>
+<article class="team-card">
+<p class="kicker">Team drivers · best lap</p>
+<p class="place" id="team-place">—</p>
+<p class="kicker" id="team-of"></p>
+<hr class="rule">
+<table class="team-table">
+<thead><tr><th>Rank</th><th>Driver</th><th>Stint</th><th>Best lap</th><th>Gap</th><th>Laps</th></tr></thead>
+<tbody id="team-lines"></tbody>
+</table>
+</article>
 </div>
 <section class="panel">
-<h2>Your stints</h2>
+<div class="stint-head">
+<h2 id="stints-title">Your stints</h2>
+<div class="switch" role="group" aria-label="Stints to show">
+<button type="button" data-view="mine" aria-pressed="true">{% include "race/action_icon.html" with icon="driver" %}<span>My stints</span></button>
+<button type="button" data-view="team" aria-pressed="false">{% include "race/action_icon.html" with icon="drivers" %}<span>Team stints</span></button>
+</div>
+</div>
 <p id="name-note" class="note" hidden>This name is not in the saved driver list, so the plan is empty until the spelling matches.</p>
 <p id="stint-empty">No stints for this name yet.</p>
 <div style="overflow-x:auto">
-<table>
-<thead><tr><th>Stint</th><th>Start</th><th>Finish</th><th>Drive</th><th>After</th><th></th></tr></thead>
+<table class="stint-table" data-view="mine">
+<thead><tr><th>Stint</th><th class="c-driver">Driver</th><th>Start</th><th>Finish</th><th>Drive</th><th>After</th><th>Status</th></tr></thead>
 <tbody id="stints"></tbody>
 </table>
 </div>

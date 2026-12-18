@@ -7,24 +7,31 @@
 </div>
 <p class="muted">{{ request.user.get_username }} · {{ role_label }}</p>
 {% if is_driver %}
-<p class="muted">Your home is the driver area. You can also open the desk read-only — you cannot edit strategy.</p>
+<p class="muted">Your home is the driver area, in the menu above. You can also open the desk read-only — you cannot edit strategy.</p>
 {% elif is_guest %}
 <p class="muted">You can open the desk and Pit TV to watch. You cannot edit strategy.</p>
 {% endif %}
+{% include "race/telegram_nudge.html" %}
 <div id="cars">
 {% for entry in entries %}
 <section data-theme="{{ entry.workspace.theme }}">
-<h2><a href="{% if entry.show_driver %}{{ entry.driver_url }}{% elif entry.show_desk %}{{ entry.desk_url }}{% else %}#{% endif %}">{{ entry.workspace.name }}</a></h2>
-<p class="car-meta"><span class="car-no">#{{ entry.workspace.car_number }}</span><span>{{ entry.workspace.get_source_display }}{% if entry.driver_label %} · {{ entry.driver_label }}{% endif %}</span><span class="theme-label">{{ entry.workspace.get_theme_display }}</span></p>
+<h2>{% if entry.show_desk %}<a href="{{ entry.desk_url }}">{{ entry.workspace.name }}</a>{% else %}{{ entry.workspace.name }}{% endif %}</h2>
+<p class="car-meta"><span class="car-no">#{{ entry.workspace.car_number }}</span><span>{{ entry.workspace.get_source_display }}</span><span class="theme-label">{{ entry.workspace.get_theme_display }}</span></p>
+{% if entry.drivers %}
+<ul class="card-drivers" aria-label="Drivers">
+{% for driver in entry.drivers %}<li>{% include "race/avatar.html" with row=driver %}<span class="person-name"><strong>{% firstof driver.display_name driver.roster %}</strong>{% if driver.display_name and driver.display_name != driver.roster %}<span class="person-login">{{ driver.roster }}</span>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% elif entry.no_drivers %}<p class="card-no-drivers">No drivers on this car yet.</p>{% endif %}
 <div class="card-actions">
-{% if entry.show_driver %}
-<a class="card-action" href="{{ entry.driver_url }}">{% include "race/action_icon.html" with icon="open" %}<span>Driver area</span></a>
-{% endif %}
 {% if entry.show_desk %}
 <a class="card-action" href="{{ entry.desk_url }}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.can_edit %}Open desk{% else %}View desk{% endif %}</span></a>
 {% endif %}
 {% if entry.show_pit %}
 <a class="card-action" href="{% url 'board' entry.workspace.id %}">{% include "race/action_icon.html" with icon="pit" %}<span>Pit TV</span></a>
+{% endif %}
+{% if entry.telegram_url %}
+<a class="card-action" href="{{ entry.telegram_url }}" target="_blank" rel="noopener noreferrer" data-telegram-link="{% url 'telegram_opened' entry.workspace.id %}"{% if entry.telegram_nudge %} data-nudge{% endif %}>{% include "race/action_icon.html" with icon="telegram" %}<span>Subscribe on Telegram</span></a>
 {% endif %}
 {% if entry.can_manage and entry.workspace.source == "simulation" %}
 <form method="post" action="{% url 'restart' entry.workspace.id %}">{% csrf_token %}<button class="card-action">{% include "race/action_icon.html" with icon="restart" %}<span>Restart practice replay</span></button></form>
@@ -35,6 +42,7 @@
 <div class="card-menu-panel" id="menu-{{ entry.workspace.id }}" role="menu" hidden>
 <a role="menuitem" href="{% url 'invite' entry.workspace.id %}">{% include "race/action_icon.html" with icon="invite" %}<span>Invite</span></a>
 <a role="menuitem" href="{% url 'members' entry.workspace.id %}">{% include "race/action_icon.html" with icon="drivers" %}<span>People</span></a>
+<button type="button" role="menuitem" data-telegram="{% url 'telegram_settings' entry.workspace.id %}" data-workspace="{{ entry.workspace.id }}">{% include "race/action_icon.html" with icon="telegram" %}<span>Telegram channel</span></button>
 <button type="button" role="menuitem" data-open="edit-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}" data-source="{{ entry.workspace.source }}" data-car="{{ entry.workspace.car_number }}" data-theme-value="{{ entry.workspace.theme }}">{% include "race/action_icon.html" with icon="edit" %}<span>Edit</span></button>
 <button type="button" role="menuitem" class="danger" data-open="delete-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}">{% include "race/action_icon.html" with icon="delete" %}<span>Delete workspace</span></button>
 </div>
@@ -70,6 +78,7 @@
 </dialog>
 {% endif %}
 {% if can_delete %}
+{% include "race/telegram_dialog.html" %}
 <dialog id="edit-workspace" aria-labelledby="edit-title"{% if edit_form.errors %} data-open-now{% endif %}>
 <form method="post">{% csrf_token %}
 <input type="hidden" name="action" value="update">
@@ -113,7 +122,8 @@
     dialog.addEventListener("click", function (event) {
       var box = dialog.getBoundingClientRect();
       var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
-      if (outside) dialog.close();
+      // Enter in a field also sends a click, at 0,0, from the submit button.
+      if (outside && event.target === dialog) dialog.close();
     });
   });
   document.querySelectorAll("[data-close]").forEach(function (button) {

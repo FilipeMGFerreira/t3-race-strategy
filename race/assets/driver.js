@@ -30,7 +30,53 @@ function standingsWindow(cars, teamCar, category) {
   return {place: index + 1, total: list.length, lines};
 }
 
-const t3DriverArea = {gapToCarAhead, standingsWindow};
+// When the race clock was at zero, as a timestamp. Null until something tells.
+function raceStart(timing, elapsed, plannedStart, now, previous) {
+  const given = Date.parse(timing?.startedAt);
+  if (Number.isFinite(given)) return {at: given, live: true, session: timing.session};
+  const known = previous?.live && previous.session === timing?.session ? previous : null;
+  if (timing?.running && Number.isFinite(elapsed)) {
+    const at = now - elapsed * 1000;
+    // Passages arrive unevenly: ignore small shifts, so the minutes on screen stay still.
+    return known && Math.abs(known.at - at) < 20000 ? known : {at, live: true, session: timing.session};
+  }
+  if (known) return known;
+  const planned = Date.parse(plannedStart);
+  return Number.isFinite(planned) ? {at: planned, live: false} : null;
+}
+
+/* The team's drivers by best lap: the gap to the fastest, the stint it was set in, and all the laps they completed.
+   A lap belongs to the stint it ended in, so driver corrections from the desk count here too.
+   Pit laps count as completed but never as a best lap. Drivers without a best lap come last. */
+function teamRanking(rows, laps) {
+  const drivers = new Map();
+  const entry = name => {
+    const driver = String(name || '').trim();
+    if (!driver) return null;
+    if (!drivers.has(driver)) drivers.set(driver, {driver, stint: null, best: null, laps: 0});
+    return drivers.get(driver);
+  };
+  for (const row of rows) entry(row.driver);
+  const driven = rows.filter(row => row.state !== 'upcoming');
+  for (const lap of laps || []) {
+    const stint = Number.isFinite(lap.time) ? driven.filter(row => row.start < lap.time).pop() : null;
+    const item = entry(stint ? stint.driver : lap.driver);
+    if (!item) continue;
+    item.laps += 1;
+    if (lap.condition === 'Pit lap' || !Number.isFinite(lap.seconds)) continue;
+    if (item.best == null || lap.seconds < item.best) {
+      item.best = lap.seconds;
+      item.stint = stint ? stint.number : null;
+    }
+  }
+  const ranking = [...drivers.values()].sort((a, b) => (a.best ?? Infinity) - (b.best ?? Infinity) || 0);
+  return ranking.map((item, index) => ({
+    ...item, place: item.best == null ? null : index + 1,
+    gap: item.best == null || !index ? null : item.best - ranking[0].best,
+  }));
+}
+
+const t3DriverArea = {gapToCarAhead, standingsWindow, raceStart, teamRanking};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3DriverArea;
 if (typeof window !== 'undefined') window.t3DriverArea = t3DriverArea;
 
@@ -41,6 +87,10 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
   let timing = null;
   let timingAt = 0;
   let liveTiming = boot.source !== 'sample';
+  let race = {live: false, proposed: false, rows: []};
+  let start = null;
+  let view = 'mine';
+  let shownStints = '';
 
   const $ = id => document.getElementById(id);
   const text = (id, value) => { const node = $(id); if (node) node.textContent = value; };
@@ -75,11 +125,23 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
     if (gap == null || gap === '') return '—';
     return typeof gap === 'number' ? gap.toFixed(1) + 's' : String(gap);
   }
-  function stopLabel(stop) {
-    if (!stop) return 'Finish';
-    const kind = stop.kind === 'long' ? 'Long stop' : stop.kind === 'short' ? 'Short stop' : 'Stop';
-    const service = [stop.tyres ? 'tyres' : '', stop.brakes ? 'brakes' : ''].filter(Boolean).join(', ');
-    return service ? kind + ' · ' + service : kind;
+  function dayTime(seconds) {
+    if (!start || !Number.isFinite(seconds)) return '';
+    const date = new Date(start.at + seconds * 1000);
+    return date.toLocaleDateString('en-GB', {weekday: 'short'}) + ' ' +
+      date.toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'});
+  }
+  function pill(label, kind) {
+    const node = document.createElement('span');
+    node.className = 'pill';
+    node.dataset.kind = kind;
+    node.textContent = label;
+    return node;
+  }
+  function stopPills(stop) {
+    if (!stop) return [pill('Finish', 'finish')];
+    const label = {long: 'Long stop', short: 'Short stop', penalty: 'Stop and go'}[stop.kind] || 'Stop';
+    return [pill(label, stop.kind), stop.tyres && pill('Tyres', 'job'), stop.brakes && pill('Brakes', 'job')].filter(Boolean);
   }
   function driverWeightLabel() {
     let saved = {};
@@ -104,29 +166,46 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
     if (!timing) return null;
     const rate = Number(timing.playbackRate);
     const playback = Number.isFinite(rate) && rate > 0 ? rate : 1;
-    return (Number(timing.elapsed) || 0) + (performance.now() - timingAt) / 1000 * playback;
+    if (timing.running === false) return Number(timing.elapsed) || 0;
+    return (Number(timing.elapsed) || 0) + (Number(timing.clockAge) || 0) + (performance.now() - timingAt) / 1000 * playback;
   }
-  function activePlan() {
-    let saved = {};
-    try { saved = JSON.parse(sections.get('portimao-24h-plan-v1')?.value || '{}'); } catch { saved = {}; }
-    let alternate = null;
-    try { alternate = JSON.parse(sections.get('portimao-alternative-plan-v1')?.value || 'null'); } catch { alternate = null; }
-    const settings = {...proposal.defaults, ...(saved.config || {})};
-    const stops = Array.isArray(saved.stops) && saved.stops.length ? saved.stops : proposal.newStops(settings);
-    const stints = proposal.referencePlan(settings, stops, alternate) || [];
-    return stints.map((stint, index) => ({...stint, number: index + 1}));
+  function readJson(key) {
+    try { return JSON.parse(sections.get(key)?.value || 'null'); } catch { return null; }
+  }
+  function refreshPlan() {
+    const saved = readJson('portimao-24h-plan-v1');
+    const elapsed = elapsedNow();
+    race = proposal.liveStints({
+      settings: saved?.config, stops: saved?.stops, alternate: readJson('portimao-alternative-plan-v1'),
+      edits: readJson('portimao-248-actual-overrides-v1') || {},
+      timing: timing && {
+        session: (timing.session ?? 'live-waiting') + '-' + carNumber(), elapsed, stints: ourCar(timing.cars)?.stints || [],
+      },
+    });
+    start = raceStart(timing, elapsed, saved?.config?.start || proposal.defaults.start, Date.now(), start);
   }
   function ourCar(cars) {
     const number = carNumber();
     return (cars || []).find(car => Number(car.no) === number) || null;
   }
-  function bestLap(car) {
-    let best = null;
-    for (const lap of car?.lapTimes || []) {
-      if (lap.condition === 'Pit lap' || !Number.isFinite(lap.seconds) || !sameName(lap.driver, boot.driverName)) continue;
-      if (best == null || lap.seconds < best) best = lap.seconds;
-    }
-    return best;
+  function paintTeam(ranking) {
+    const ranked = ranking.filter(item => item.place != null);
+    const mine = ranked.find(item => sameName(item.driver, boot.driverName));
+    text('best-lap', mine ? lapLabel(mine.best) : '—');
+    text('team-place', mine ? 'P' + mine.place : '—');
+    text('team-of', ranked.length ? 'of ' + ranked.length + (ranked.length === 1 ? ' driver' : ' drivers') + ' with a lap' : 'No laps yet');
+    $('team-lines').replaceChildren(...ranking.map(item => {
+      const row = document.createElement('tr');
+      const you = sameName(item.driver, boot.driverName);
+      row.className = you ? 'you' : '';
+      for (const value of [you ? 'You' : item.place ? 'P' + item.place : '—', item.driver, item.stint ?? '—',
+        item.best == null ? '—' : lapLabel(item.best), item.gap == null ? '—' : '+' + item.gap.toFixed(3), item.laps]) {
+        const cell = document.createElement('td');
+        cell.textContent = value;
+        row.append(cell);
+      }
+      return row;
+    }));
   }
   function paintLines(listId, window) {
     const list = $(listId);
@@ -155,47 +234,130 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
     text(prefix + '-of', 'of ' + window.total);
     paintLines(prefix + '-lines', window);
   }
-  function paint() {
-    const plan = activePlan();
-    const mine = plan.filter(stint => sameName(stint.driver, boot.driverName));
-    const elapsed = elapsedNow();
-    const car = timing ? ourCar(timing.cars) : null;
-    const inCar = Boolean(car && sameName(car.driver, boot.driverName));
-    const covering = elapsed == null ? null : mine.find(stint => elapsed >= stint.start && elapsed < stint.finish);
-    const upcoming = elapsed == null ? null : mine.find(stint => stint.start > elapsed);
-    const target = inCar && covering ? covering.finish : !inCar && upcoming ? upcoming.start : null;
-    const remaining = target == null || elapsed == null ? null : target - elapsed;
-    text('countdown', remaining == null ? '—' : remaining < 0 ? 'Due' : clock(remaining));
-    text('countdown-label', inCar ? 'Left in the car' : 'Until you get in');
-    if (inCar) text('hours', 'In the car');
-    else if (upcoming && elapsed != null) text('hours', hoursUntil(upcoming.start - elapsed));
-    else text('hours', liveTiming ? '—' : 'No live session');
-    const next = inCar ? upcoming : upcoming;
-    text('next-stint', next ? 'Stint ' + next.number + ' · ' + clock(next.start) : 'No further stint');
-    text('best-lap', car && bestLap(car) != null ? lapLabel(bestLap(car)) : '—');
-    text('session-name', timing?.name || (liveTiming ? 'Waiting for timing' : 'No live session'));
-    text('driver-weight', driverWeightLabel());
-    const note = $('name-note');
-    note.hidden = !plan.length || plan.some(stint => sameName(stint.driver, boot.driverName));
-
-    const body = $('stints');
-    body.replaceChildren();
-    for (const stint of mine) {
-      const state = elapsed == null ? 'Scheduled'
-        : elapsed >= stint.finish ? 'Done'
-        : elapsed >= stint.start ? 'Now' : 'Upcoming';
+  function offPlan(seconds) {
+    const minutes = Math.round(seconds / 60);
+    const node = document.createElement('b');
+    node.className = 'off-plan';
+    node.dataset.off = minutes > 0 ? 'more' : minutes < 0 ? 'less' : 'none';
+    node.textContent = minutes ? (minutes > 0 ? '+' : '−') + Math.abs(minutes) + ' min' : 'On plan';
+    return node;
+  }
+  function small(label) {
+    const line = document.createElement('small');
+    line.textContent = label;
+    return line;
+  }
+  // The main value says what it is (real, expected or planned); the saved plan and the difference follow.
+  function valueCell(basis, value, extra, planned, difference) {
+    const tag = small(basis);
+    const main = document.createElement('strong');
+    tag.className = 'basis';
+    main.textContent = value;
+    const cell = [tag, main];
+    if (extra) {
+      const more = small(extra);
+      more.className = 'race-time';
+      cell.push(more);
+    }
+    if (planned) {
+      const plan = small('');
+      const word = document.createElement('span');
+      plan.className = 'planned';
+      word.textContent = 'Planned ';
+      plan.append(word, planned);
+      cell.push(plan, offPlan(difference));
+    }
+    return cell;
+  }
+  function timeCell(seconds, basis, planned) {
+    const day = dayTime(seconds);
+    const compare = race.live && Number.isFinite(planned);
+    return valueCell(basis, day || clock(seconds), day && 'Race ' + clock(seconds),
+      compare && (dayTime(planned).slice(-5) || clock(planned)), seconds - planned);
+  }
+  function paintStints() {
+    const team = view === 'team';
+    const isMine = stint => sameName(stint.driver, boot.driverName);
+    const rows = team ? race.rows : race.rows.filter(isMine);
+    const next = JSON.stringify([view, rows, start?.at, race.live]);
+    if (next === shownStints) return;
+    shownStints = next;
+    text('stints-title', team ? 'Team stints' : 'Your stints');
+    for (const button of document.querySelectorAll('[data-view]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.view === view));
+    }
+    document.querySelector('.stint-table').dataset.view = view;
+    const coming = rows.find(stint => stint.state === 'upcoming');
+    $('stints').replaceChildren(...rows.map(stint => {
       const row = document.createElement('tr');
-      for (const value of [
-        stint.number, clock(stint.start), clock(stint.finish), clock(stint.seconds), stopLabel(stint.stop), state,
+      const driver = [stint.driver || '—'];
+      if (isMine(stint)) driver.push(pill('You', 'you'));
+      const planned = stint.planned;
+      if (race.live && planned && !sameName(planned.driver, stint.driver)) {
+        driver.push(small('Planned ' + planned.driver));
+      }
+      const drive = stint.finish - stint.start;
+      const plannedDrive = planned ? planned.finish - planned.start : null;
+      const ahead = race.live ? 'Expected' : 'Planned';
+      const basis = {
+        start: stint.state === 'upcoming' ? ahead : 'Real',
+        finish: stint.state === 'upcoming' || stint.state === 'now' ? ahead : 'Real',
+        drive: stint.state === 'upcoming' || stint.state === 'now' ? ahead : 'Driven',
+      };
+      const column = stint.state === 'done' || stint.state === 'pit' ? 'Real' : ahead;
+      const state = {
+        done: () => pill('Done', 'done'), now: () => pill('In the car', 'now'), pit: () => pill('In the pits', 'pit'),
+        upcoming: () => stint === coming ? pill('Next', 'next') : pill('Planned', 'planned'),
+      }[stint.state]();
+      for (const [name, label, value] of [
+        ['number', 'Stint', [String(stint.number)]], ['driver', 'Driver', driver],
+        ['start', 'Start', timeCell(stint.start, basis.start, planned?.start)],
+        ['finish', 'Finish', timeCell(stint.finish, basis.finish, planned?.finish)],
+        ['drive', 'Drive', valueCell(basis.drive, clock(drive), '',
+          race.live && planned && clock(plannedDrive), drive - plannedDrive)],
+        ['stop', 'After', stopPills(stint.stop)], ['state', '', [state]],
       ]) {
         const cell = document.createElement('td');
-        cell.textContent = value;
+        cell.className = 'c-' + name;
+        // Phones show labels in place of the header row. A stint in progress has a real start among expected times.
+        cell.dataset.label = basis[name] === 'Real' && column === ahead ? 'Real ' + label.toLowerCase() : label;
+        cell.append(...value);
         row.append(cell);
       }
-      if (state === 'Now') row.className = 'now';
-      body.append(row);
-    }
-    $('stint-empty').hidden = mine.length > 0;
+      row.dataset.state = stint.state;
+      row.dataset.column = column;
+      if (race.live && planned) row.dataset.compare = 'Planned';
+      if (team && isMine(stint)) row.className = 'mine';
+      return row;
+    }));
+    $('stint-empty').hidden = rows.length > 0;
+    $('name-note').hidden = !race.rows.length || race.rows.some(isMine);
+  }
+  function tick() {
+    const mine = race.rows.filter(stint => sameName(stint.driver, boot.driverName));
+    const elapsed = elapsedNow();
+    const current = mine.find(stint => stint.state === 'now');
+    const next = mine.find(stint => stint.state === 'upcoming');
+    const target = elapsed == null ? null : current ? current.finish : next ? next.start : null;
+    const remaining = target == null ? null : target - elapsed;
+    text('countdown', remaining == null ? '—' : remaining < 0 ? 'Due' : clock(remaining));
+    text('countdown-label', current ? 'Left in the car' : 'Until you get in');
+    if (current) text('hours', 'In the car');
+    else if (next && elapsed != null) text('hours', hoursUntil(next.start - elapsed));
+    else text('hours', liveTiming ? '—' : 'No live session');
+    text('next-stint', next ? dayTime(next.start) || clock(next.start) : 'No further stint');
+    text('next-stint-number', next ? 'Stint ' + next.number + (race.live ? ' · expected' : ' · planned') : '');
+    text('driven', elapsed == null ? '—' : clock(proposal.drivenSeconds(race.rows, boot.driverName, elapsed)));
+    text('driven-plan', elapsed == null ? '' : 'Planned by now ' + clock(proposal.expectedSeconds(race.rows, boot.driverName, elapsed)));
+  }
+  function paint() {
+    refreshPlan();
+    tick();
+    paintStints();
+    const car = timing ? ourCar(timing.cars) : null;
+    paintTeam(teamRanking(race.rows, car?.lapTimes));
+    text('session-name', timing?.name || (liveTiming ? 'Waiting for timing' : 'No live session'));
+    text('driver-weight', driverWeightLabel());
 
     const cars = timing?.cars || [];
     const number = carNumber();
@@ -237,10 +399,13 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
     }
   }
 
+  for (const button of document.querySelectorAll('[data-view]')) {
+    button.addEventListener('click', () => { view = button.dataset.view; paintStints(); });
+  }
   paint();
   void loadState();
   void loadTiming();
   setInterval(loadState, 5000);
   setInterval(() => { if (liveTiming) void loadTiming(); }, 1000);
-  setInterval(paint, 100);
+  setInterval(tick, 250);
 }
