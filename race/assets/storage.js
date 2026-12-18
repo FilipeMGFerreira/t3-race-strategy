@@ -16,9 +16,11 @@
   function displayStatus() {
     if (!status) return;
     status.textContent = problems.size ? [...problems.values()][0]
-      : saving || pending.size ? 'Saving workspace…'
-      : remoteChanges ? 'Workspace updates available'
-      : workspace.canEdit === false ? 'Read-only access' : 'Workspace up to date';
+      : saving || pending.size ? 'Saving…'
+      : remoteChanges ? 'Updates available'
+      : workspace.canEdit === false ? 'Read-only' : 'Up to date';
+    status.dataset.state = problems.size ? 'problem' : saving || pending.size ? 'busy'
+      : remoteChanges ? 'update' : workspace.canEdit === false ? 'view' : 'ok';
     refresh.hidden = !remoteChanges && !problems.size;
     draft.hidden = !problems.size;
   }
@@ -78,6 +80,7 @@
     const icons = {
       restart: '<path d="M19.5 12a7.5 7.5 0 1 1-2.15-5.25"/><path d="M19.5 4.25V9h-4.75"/>',
       download: '<path d="M12 4.5v10M8 11l4 3.5L16 11M5.5 18.5h13"/>',
+      message: '<path d="M5.5 4.5h13a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z"/><path d="M8 9h8M8 12.25h5"/>',
       pit: '<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.75"/><path d="M8 19.75h8M12 16v3.75"/>',
     };
     const iconMarkup = (icon, label) =>
@@ -92,15 +95,16 @@
     tools.setAttribute('aria-label', 'Workspace tools');
     const name = document.createElement('strong');
     name.textContent = workspace.name;
+    name.title = workspace.name;
     status = document.createElement('span');
     status.setAttribute('role','status');
-    refresh = withIcon(document.createElement('button'), 'restart', 'Reload workspace');
+    refresh = withIcon(document.createElement('button'), 'restart', 'Reload');
     refresh.onclick = () => {
       if (pending.size && !confirm('Reload and discard unsaved changes in this tab?')) return;
       pending.clear();
       location.reload();
     };
-    draft = withIcon(document.createElement('button'), 'download', 'Download unsaved draft');
+    draft = withIcon(document.createElement('button'), 'download', 'Download draft');
     draft.onclick = () => {
       const file = new Blob([JSON.stringify(Object.fromEntries(pending),null,2)],{type:'application/json'});
       const url = URL.createObjectURL(file);
@@ -110,15 +114,20 @@
       link.click();
       setTimeout(() => URL.revokeObjectURL(url),1000);
     };
-    tools.append(name, status);
-    if (workspace.boardUrl) {
-      const board = document.createElement('a');
-      board.href = workspace.boardUrl;
-      board.className = 'workspace-tool';
-      board.innerHTML = iconMarkup('pit', 'TV Board');
-      tools.append(board);
+    const info = document.createElement('div');
+    info.className = 'workspace-info';
+    info.append(name, status);
+    const links = document.createElement('div');
+    links.className = 'workspace-links';
+    for (const [url, icon, label] of [[workspace.messageUrl, 'message', 'Send message'], [workspace.boardUrl, 'pit', 'TV Board']]) {
+      if (!url) continue;
+      const link = document.createElement('a');
+      link.href = url;
+      link.className = 'workspace-tool';
+      link.innerHTML = iconMarkup(icon, label);
+      links.append(link);
     }
-    tools.append(refresh, draft);
+    tools.append(info, links, refresh, draft);
     document.querySelector('.app-nav').before(tools);
     displayStatus();
 

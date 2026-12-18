@@ -1,0 +1,99 @@
+<dialog id="telegram-dialog" class="telegram-dialog" aria-labelledby="telegram-title"><div id="telegram-body"></div></dialog>
+<script>
+(function () {
+  const dialog = document.getElementById("telegram-dialog"), body = document.getElementById("telegram-body");
+  let url = "", subscribe = "", timer = 0;
+  function link() { return body.querySelector("#telegram-status")?.dataset.subscribe; }
+  function settings() { return body.querySelector(".telegram-settings"); }
+  function ask(open) {
+    body.querySelector("footer").hidden = open;
+    body.querySelector(".telegram-confirm").hidden = !open;
+    body.querySelector(open ? "[data-telegram-keep]" : "[data-telegram-ask]").focus();
+  }
+  function swap(next) {
+    // Only these parts are refreshed, so anything being typed stays.
+    for (const id of ["#telegram-status", "#telegram-found"]) {
+      const old = body.querySelector(id), fresh = next.querySelector(id);
+      if (old && fresh && !old.isEqualNode(fresh)) old.replaceWith(fresh);
+    }
+    sync();
+  }
+  function sync() {
+    const channel = body.querySelector("[name=channel]"), invite = body.querySelector("[data-telegram-invite]");
+    if (!channel || !invite) return;
+    const found = body.querySelector("[name=found]");
+    if (found) found.value = [...found.options].some(function (option) { return option.value === channel.value; }) ? channel.value : "";
+    invite.hidden = channel.value.trim().startsWith("@");
+  }
+  function fail() {
+    const note = document.createElement("p");
+    note.className = "telegram-note is-bad";
+    note.setAttribute("role", "alert");
+    note.textContent = "Could not reach the app. Check the connection, or reload the page and try again.";
+    (body.querySelector("#telegram-status") || body).replaceChildren(note);
+  }
+  async function load(options) {
+    const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(8000), ...options});
+    const next = new DOMParser().parseFromString(await response.text(), "text/html").querySelector(".telegram-settings");
+    if (!response.ok || !next) throw new Error(response.status);
+    return document.importNode(next, true);
+  }
+  function watch() {
+    clearTimeout(timer);
+    if (!dialog.open || !body.querySelector("[data-waiting]")) return;
+    timer = setTimeout(async function () {
+      try {
+        swap(await load());
+      } catch {}
+      watch();
+    }, 1500);
+  }
+  async function send(action) {
+    const data = new FormData(settings());
+    data.set("action", action);
+    const buttons = body.querySelectorAll("button");
+    buttons.forEach(function (button) { button.disabled = true; });
+    try {
+      const next = await load({method: "POST", body: data});
+      if (action === "test") swap(next);
+      else body.replaceChildren(next);
+      sync();
+    } catch { fail(); }
+    body.querySelectorAll("button").forEach(function (button) { button.disabled = false; });
+    watch();
+  }
+  document.querySelectorAll("[data-telegram]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      url = button.dataset.telegram;
+      body.replaceChildren();
+      dialog.showModal();
+      try {
+        body.replaceChildren(await load());
+        subscribe = link();
+        sync();
+        watch();
+      } catch { fail(); }
+    });
+  });
+  body.addEventListener("input", function (event) {
+    if (event.target.name === "found") body.querySelector("[name=channel]").value = event.target.value;
+    if (event.target.name === "found" || event.target.name === "channel") sync();
+  });
+  body.addEventListener("submit", function (event) { event.preventDefault(); send("save"); });
+  body.addEventListener("click", function (event) {
+    if (event.target.closest("[data-telegram-close]")) return dialog.close();
+    // Asked here, because some embedded browsers block confirm() and the button would do nothing.
+    if (event.target.closest("[data-telegram-ask]")) return ask(true);
+    if (event.target.closest("[data-telegram-keep]")) return ask(false);
+    const action = event.target.closest("[data-telegram-action]")?.dataset.telegramAction;
+    if (action) send(action);
+  });
+  dialog.addEventListener("close", function () {
+    clearTimeout(timer);
+    // The card shows Subscribe only while the channel works.
+    if (settings() && link() !== subscribe) location.href = "{% url 'workspaces' %}?list=1";
+  });
+  const wanted = new URLSearchParams(location.search).get("telegram");
+  if (wanted) document.querySelector(`[data-telegram][data-workspace="${CSS.escape(wanted)}"]`)?.click();
+})();
+</script>

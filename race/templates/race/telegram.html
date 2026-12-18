@@ -1,0 +1,61 @@
+{% extends "race/base.html" %}
+{% load tz %}
+{% block title %}Messages · {{ space.name }} · T3 Racing{% endblock %}
+{% block content %}
+<a class="card-action" href="{% url 'dashboard' space.id %}">{% include "race/action_icon.html" with icon="back" %}<span>Back to desk</span></a>
+<section><h1>Messages for {{ space.name }}</h1>
+{% if channel %}
+{% if channel.last_error %}<p role="alert">Last problem: {{ channel.last_error }}</p>{% endif %}
+<div class="row">
+<a class="button" href="{{ channel.invite_url }}" target="_blank" rel="noopener noreferrer">{% include "race/action_icon.html" with icon="telegram" %}<span>Open channel</span></a>
+<a href="{% url 'workspaces' %}?list=1&amp;telegram={{ space.id }}">Channel settings</a>
+</div>
+{% else %}
+<p>This workspace has no Telegram channel yet.</p>
+<a class="button" href="{% url 'workspaces' %}?list=1&amp;telegram={{ space.id }}">Connect a channel</a>
+{% endif %}
+</section>
+{% if channel %}
+<section id="message"><h2>Send a team message</h2>
+<form method="post" class="people-add-form">{% csrf_token %}
+<input type="hidden" name="action" value="message">
+{{ message_form.nonce }}
+<label class="field"><span>For</span>{{ message_form.to }}</label>
+{{ message_form.to.errors }}
+{% if has_drivers %}
+<label class="ask">{{ message_form.ask }}<span><strong>Ask for acknowledgement</strong><span class="muted">Drivers confirm in their driver area, and you see it below.</span></span></label>
+<p class="muted field-hint ask-none">To ask for acknowledgement, choose drivers here.</p>
+{% else %}<p class="muted field-hint">Attach a driver on People to send a message to drivers.</p>{% endif %}
+<label class="field"><span>Message</span>{{ message_form.text }}</label>
+{{ message_form.text.errors }}
+<p class="muted field-hint">Everyone subscribed to the channel sees every message, also one for a single driver. It is marked as a team message with your name.</p>
+<button class="with-icon">{% include "race/action_icon.html" with icon="telegram" %}<span>Send to the channel</span></button>
+</form>
+</section>
+{% endif %}
+{% if channel %}<form method="post" id="remind-form">{% csrf_token %}</form>{% endif %}
+<div id="activity">
+{% if sent %}<section><p role="status"><strong>Your message: {{ sent.get_status_display }}</strong>{% if sent.status == "pending" %} <span class="muted">If this stays, the worker is not running.</span>{% endif %}</p></section>{% endif %}
+{% if requests %}
+<section><h2>Driver acknowledgements</h2>
+<ul class="pick">{% for item in requests %}<li><strong>{{ item.done }} of {{ item.total }} acknowledged</strong> <span class="muted">{{ item.created_at|utc|date:"j M H:i" }} UTC · Telegram: {{ item.status }}</span><br>{{ item.text|linebreaksbr }}
+<div class="row">{% for person in item.people %}<span>{% if person.at %}✅ {{ person.name }} <span class="muted">{{ person.at|utc|date:"H:i:s" }} UTC</span>{% else %}⏳ {{ person.name }} <span class="muted">not yet</span>{% endif %}</span>{% endfor %}</div>
+{% if item.remind or item.reminder %}<div class="row remind">
+{% if item.remind %}<button class="quiet with-icon" form="remind-form" name="remind" value="{{ item.remind }}"{% if item.reminder.status == "pending" %} disabled{% endif %}>{% include "race/action_icon.html" with icon="bell" %}<span>Send reminder</span></button>{% endif %}
+{% if item.reminder %}<span class="muted">{{ item.reminders }} reminder{{ item.reminders|pluralize }} · last {{ item.reminder.created_at|utc|date:"H:i" }} UTC: {{ item.reminder.get_status_display }}</span>{% endif %}
+</div>{% endif %}</li>{% endfor %}</ul>
+</section>
+{% endif %}
+</div>
+<script>
+setInterval(async function () {
+  if (document.hidden) return;
+  try {
+    const response = await fetch(location.href, {cache: "no-store", signal: AbortSignal.timeout(8000)});
+    const next = new DOMParser().parseFromString(await response.text(), "text/html").getElementById("activity");
+    const current = document.getElementById("activity");
+    if (response.ok && next && next.innerHTML !== current.innerHTML) current.replaceWith(document.importNode(next, true));
+  } catch {}
+}, 5000);
+</script>
+{% endblock %}

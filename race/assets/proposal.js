@@ -432,6 +432,76 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
   };
 }
 
-const t3Proposal = {nextPitCall,defaults,newStops,simulate,actualProjection,referencePlan};
+/* Every stint of the race in order: driven ones as recorded, then the live proposal.
+   Without a proposal the saved plan is followed from where the car is now.
+   `planned` is the same stint in the saved plan, to compare with. */
+function liveStints({settings,stops,alternate,edits,timing}) {
+  const resolved = {...defaults,...(settings || {})};
+  if (!driversOf(resolved).length) resolved.drivers = defaults.drivers;
+  const planStops = Array.isArray(stops) && stops.length ? stops : newStops(resolved);
+  const reference = referencePlan(resolved,planStops,alternate);
+  const plannedAt = index => {
+    const stint = reference[index];
+    return stint ? {driver:stint.driver || '',start:stint.start,finish:stint.finish} : null;
+  };
+  const corrections = edits && timing && edits[timing.session] || {};
+  const observed = timing?.stints || [];
+  if (!observed.length && !Object.values(corrections).some(item=>item?.manualStint)) {
+    return {live:false,proposed:false,rows:reference.map((stint,index)=>({number:index+1,driver:stint.driver || '',
+      start:stint.start,finish:stint.finish,stop:stint.stop ?? null,state:'upcoming',planned:plannedAt(index)}))};
+  }
+  const duration = raceDuration(resolved);
+  const elapsed = Number(timing?.elapsed) || 0;
+  const fleet = driversOf(resolved);
+  const proposal = actualProjection({stints:observed,elapsed},corrections,reference,resolved);
+  const driverAt = (index,fallback) => corrections[index+1]?.driver ?? observed[index]?.driver ??
+    fleet[observed[index]?.driverIndex] ?? reference[index]?.driver ?? fallback ?? '';
+  const rows = [];
+  let previousExit = null;
+  for (let index=0;index<proposal.index;index++) {
+    const correction = corrections[index+1] ?? {};
+    if (correction.hiddenStint) continue;
+    const {start:seen,entry,exit} = {...observed[index],...correction};
+    const start = previousExit ?? seen;
+    if (![start,entry,exit].every(Number.isFinite) || exit < entry) continue;
+    previousExit = exit;
+    rows.push({number:index+1,driver:driverAt(index),start,finish:entry,state:'done',planned:plannedAt(index),
+      stop:{kind:correction.stopAndGo ? 'penalty' : stopKindByTime(exit-entry),total:exit-entry}});
+  }
+  const entered = proposal.currentEntry;
+  let ahead = proposal.rows;
+  if (!ahead.length) {
+    ahead = [];
+    let at = proposal.start;
+    for (let index=proposal.index;at<duration && ahead.length<40;index++) {
+      const planned = reference[index];
+      const pitting = !ahead.length && entered != null;
+      const stop = planned?.stop ?? (pitting ? {kind:'short',total:Number(resolved.short)} : null);
+      const due = pitting ? entered : stop ? Math.max(at+planned.seconds,ahead.length ? 0 : elapsed) : duration;
+      const finish = Math.min(duration,due);
+      const last = finish >= duration;
+      const total = stop ? Math.max(Number(stop.total) || 0,pitting ? elapsed-entered : 0) : 0;
+      ahead.push({driver:planned?.driver,start:at,finish,stop:last ? null : {...stop,total}});
+      at = last ? duration : finish+total;
+    }
+  }
+  ahead.forEach((row,offset)=>{
+    const index = proposal.index+offset;
+    rows.push({number:index+1,driver:driverAt(index,row.driver),start:row.start,finish:row.finish,stop:row.stop ?? null,planned:plannedAt(index),
+      state:offset ? 'upcoming' : elapsed >= duration ? 'done' : entered != null ? 'pit' : 'now'});
+  });
+  return {live:true,proposed:proposal.rows.length > 0,rows};
+}
+function drivenSeconds(rows,driver,elapsed) {
+  return rows.filter(row=>row.state !== 'upcoming' && String(row.driver).trim() === String(driver).trim())
+    .reduce((sum,row)=>sum+Math.max(0,(row.state === 'now' ? elapsed : row.finish)-row.start),0);
+}
+/* What the saved plan expected this driver to have driven by now. */
+function expectedSeconds(rows,driver,elapsed) {
+  return rows.map(row=>row.planned).filter(stint=>stint && stint.driver.trim() === String(driver).trim())
+    .reduce((sum,stint)=>sum+Math.max(0,Math.min(elapsed,stint.finish)-stint.start),0);
+}
+
+const t3Proposal = {nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3Proposal;
 if (typeof window !== 'undefined') window.t3Proposal = t3Proposal;

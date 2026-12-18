@@ -1,0 +1,20 @@
+<style>
+[data-telegram-link][data-nudge]{animation:telegram-nudge 1.4s ease-in-out infinite}
+@keyframes telegram-nudge{50%{opacity:.6;box-shadow:0 0 0 3px currentColor}}
+@media (prefers-reduced-motion:reduce){[data-telegram-link][data-nudge]{animation:none;box-shadow:0 0 0 2px currentColor}}
+</style>
+<script>
+(function () {
+  // Blinks until this person opens the channel once. The server remembers it, so it holds on every device.
+  function opened(event) {
+    const link = event.target.closest("[data-telegram-link][data-nudge]");
+    if (!link || event.button > 1) return;
+    document.querySelectorAll("[data-telegram-link]").forEach(function (other) {
+      if (other.dataset.telegramLink === link.dataset.telegramLink) other.removeAttribute("data-nudge");
+    });
+    fetch(link.dataset.telegramLink, {method: "POST", keepalive: true, headers: {"X-CSRFToken": "{{ csrf_token }}"}}).catch(function () {});
+  }
+  document.addEventListener("click", opened);
+  document.addEventListener("auxclick", opened);
+})();
+</script>

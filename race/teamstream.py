@@ -73,6 +73,18 @@ def state_from_message(message):
             return state
     return None
 
+CAR_LIST = re.compile(
+    r"(?:\bcars\s*#?\s*)(\d{1,4}(?:(?:\s*(?:,|&|/|\+)\s*(?:and\s+)?|\s+and\s+)#?\s*\d{1,4}\b"
+    r"(?![:.]\d|\s*-?\s*(?:s|secs?|seconds?|mins?|minutes?|laps?)\b))*)", re.I)
+CAR_NUMBER = re.compile(r"(?:\bcar\s*#?\s*|#)(\d{1,4})\b", re.I)
+
+def mentioned_cars(text):
+    """Every car number named in a message, in reading order."""
+    found = [(match.start(), int(match[1])) for match in CAR_NUMBER.finditer(text)]
+    for group in CAR_LIST.finditer(text):
+        found += [(group.start(1)+item.start(), int(item[0])) for item in re.finditer(r"\d+", group[1])]
+    return list(dict.fromkeys(number for _position, number in sorted(found)))
+
 ORIGIN = datetime(2000, 1, 1)
 
 def clock_value(text):
@@ -195,6 +207,19 @@ class TimingSession:
         with self.lock:
             return self._snapshot()
 
+    def _messages(self, elapsed):
+        tags = {1:"Race Director",2:"Penalty notice",3:"Race Director report",4:"Race Control",5:"Timing"}
+        rows = []
+        for identifier,(stamp,value,kind) in self.messages.items():
+            match = CAR_NUMBER.search(value)
+            known = isinstance(identifier,str)
+            rows.append({"time":elapsed(stamp) if stamp is not None and elapsed else None,
+                         "car":int(match[1]) if match else None,"cars":mentioned_cars(value),
+                         "type":tags.get(kind,"Timing message"),"text":value,
+                         "ref":identifier if known else "",
+                         "key":f"id:{identifier}" if known else f"at:{stamp}:{value}"})
+        return rows
+
     def _snapshot(self):
         result = {"status":self.status,"session":None,"cars":[],"messages":[],"elapsed":None,"remaining":self.remaining,
                   "flag":None,"neutralizations":[],"pitSupported":False,
@@ -210,6 +235,8 @@ class TimingSession:
             green = next((entry["stamp"] for entry in events if entry["no"] == -9992),None)
         start = green if green is not None else local_milliseconds(planned_start)
         latest = ordered[-1]["stamp"] if ordered else None
+        # Race Control can speak before any car crosses a loop, so there is no race clock yet.
+        result["messages"] = self._messages(None)
         if latest is None:
             if self.status == "TeamStream connected":
                 result["status"] = "TeamStream connected · waiting for timing passages"
@@ -320,13 +347,7 @@ class TimingSession:
         for index,car in enumerate(cars):
             car["leader"] = 0 if index == 0 else gap_between(car,cars[0])
             car["ahead"] = gap_between(car,cars[index-1] if index else None)
-        tags = {1:"Race Director",2:"Penalty notice",3:"Race Director report",4:"Race Control",5:"Timing"}
-        for identifier,(stamp,value,kind) in self.messages.items():
-            match = re.search(r"(?i)(?:\bcar\s*#?\s*|#)(\d{1,4})\b",value)
-            number_value = int(match[1]) if match else None
-            result["messages"].append({"time":elapsed(stamp) if stamp is not None else None,"car":number_value,
-                                       "type":tags.get(kind,"Timing message"),"text":value,
-                                       "ref":identifier if isinstance(identifier,str) else ""})
+        result["messages"] = self._messages(elapsed)
         result["cars"] = cars
         result["pitSupported"] = all(any(kind in loop[0] for loop in self.loops.values()) for kind in ("I","O"))
         result["running"] = flag not in ("Red","Finished") and self.status == "TeamStream connected"

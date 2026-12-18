@@ -141,3 +141,92 @@ class SignInWindow(models.Model):
     key = models.CharField(max_length=64, primary_key=True)
     started_at = models.DateTimeField(default=timezone.now)
     attempts = models.PositiveIntegerField(default=0)
+
+
+class TelegramChannel(models.Model):
+    """The Telegram channel that receives one workspace's Race Control messages."""
+
+    class Scope(models.TextChoices):
+        OURS = "ours", "Our car and general messages"
+        ALL = "all", "All cars"
+
+    class Language(models.TextChoices):
+        ENGLISH = "en", "English"
+        PORTUGUESE = "pt", "Português"
+
+    workspace = models.OneToOneField(Workspace, on_delete=models.CASCADE, related_name="telegram")
+    chat_id = models.CharField(max_length=64)
+    invite_url = models.URLField(max_length=200)
+    scope = models.CharField(max_length=8, choices=Scope.choices, default=Scope.OURS)
+    language = models.CharField(max_length=2, choices=Language.choices, default=Language.ENGLISH)
+    enabled = models.BooleanField(default=True)
+    # Blank until the worker has marked the messages already on screen as seen.
+    baseline_session = models.CharField(max_length=64, blank=True)
+    last_error = models.CharField(max_length=300, blank=True)
+    # People who already used the button, so it no longer blinks for them.
+    opened_by = models.ManyToManyField(settings.AUTH_USER_MODEL, related_name="+")
+
+    def nudges(self, user):
+        return not self.opened_by.filter(pk=user.pk).exists()
+
+    @property
+    def subscribe_url(self):
+        """The invite link, once Telegram accepted the latest message for this chat. Otherwise blank."""
+        settled = (TelegramDelivery.Status.SENT, TelegramDelivery.Status.FAILED)
+        latest = self.deliveries.filter(chat_id=self.chat_id, status__in=settled).order_by("-id").first()
+        return self.invite_url if latest and latest.status == TelegramDelivery.Status.SENT else ""
+
+
+class TelegramBot(models.Model):
+    """The bot the worker runs as. One row, so the web app can link to the bot without its token."""
+
+    username = models.CharField(max_length=64)
+
+
+class TelegramFoundChannel(models.Model):
+    """A Telegram channel where the bot can post, reported by Telegram when someone adds the bot."""
+
+    chat_id = models.CharField(max_length=64, unique=True)
+    title = models.CharField(max_length=255)
+    username = models.CharField(max_length=64, blank=True)
+    added_by = models.CharField(max_length=160, blank=True)
+
+    @property
+    def value(self):
+        return f"@{self.username}" if self.username else self.chat_id
+
+
+class TelegramDelivery(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting"
+        SENT = "sent", "Sent"
+        SKIPPED = "skipped", "Not sent"
+        FAILED = "failed", "Failed"
+
+    channel = models.ForeignKey(TelegramChannel, on_delete=models.CASCADE, related_name="deliveries")
+    chat_id = models.CharField(max_length=64)
+    event_key = models.CharField(max_length=64)
+    text_hash = models.CharField(max_length=64)
+    text = models.TextField()
+    button_url = models.URLField(max_length=300, blank=True)
+    status = models.CharField(max_length=8, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(default=timezone.now)
+    next_attempt_at = models.DateTimeField(default=timezone.now)
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(
+            fields=["chat_id", "event_key", "text_hash"], name="one_telegram_delivery")]
+        indexes = [models.Index(fields=["status", "id"], name="telegram_queue")]
+
+
+class Acknowledgement(models.Model):
+    """One driver asked to confirm one team message. The time is empty until they do."""
+
+    delivery = models.ForeignKey(TelegramDelivery, on_delete=models.CASCADE, related_name="acknowledgements")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    acknowledged_at = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["delivery", "user"], name="one_acknowledgement")]

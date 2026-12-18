@@ -134,7 +134,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 .panel-edge-ne,.panel-edge-nw{top:0}.panel-edge-se,.panel-edge-sw{bottom:0}
 .panel-edge-ne,.panel-edge-se{right:0}.panel-edge-nw,.panel-edge-sw{left:0}
 
-.app-nav #layout-toggle{margin-left:auto}.app-nav button{margin-top:0}
+.app-nav #layout-toggle{margin-left:auto}.app-nav button{margin:0}
 #infoView #tracker-form{margin-top:20px}
 @media(max-width:760px){.layout-panel,.layout-panel.panel-new-row{grid-column:1/-1}}
 @media print{.panel-edge{display:none!important}.dashboard-grid{display:block}.layout-panel{margin-bottom:14px}.layout-panel > section.panel-sized{height:auto!important;overflow:visible}.panel-toolbar{display:none!important}}
@@ -180,7 +180,20 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 .manual-pit-stopwatch h3{margin:0 0 4px}.manual-pit-actions{display:flex;flex-wrap:wrap;gap:6px}.manual-pit-actions button{margin:0}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #f4fbfc;outline-offset:2px}
 td :is(input,select,textarea):focus-visible{outline-offset:0}
-.app-nav a{display:inline-flex;align-items:center;min-height:40px}
+.app-nav{flex-wrap:nowrap;gap:4px;padding:8px 16px}
+.app-nav > :is(a,button){display:inline-flex;align-items:center;gap:8px;flex:none;min-height:44px;padding:0 14px;border-radius:8px;font-size:.98rem;white-space:nowrap}
+.app-nav > button{border-color:transparent;background:transparent;color:var(--muted);font-weight:450}
+.app-nav > button[aria-pressed="true"]{border-color:var(--accent);color:var(--text)}
+.app-nav > [hidden]{display:none}
+.app-nav a{color:var(--muted)}.app-nav a:hover:not([aria-current]){color:var(--text)}
+.tab-icon{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+/* Narrower than one row of names: an icon above each name, so every page stays in view. */
+@media(max-width:1100px){
+.app-nav{gap:2px;padding:6px 12px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}.app-nav::-webkit-scrollbar{display:none}
+.app-nav > :is(a,button){flex:1 0 2.9rem;flex-direction:column;justify-content:flex-start;gap:4px;min-height:56px;padding:8px 2px 5px;font-size:.7rem;line-height:1.1;text-align:center;white-space:normal}
+.app-nav #layout-toggle{margin-left:0}
+.tab-icon{width:20px;height:20px}
+}
 .app-nav a:hover:not([aria-current]){background:var(--wash)}
 button:hover:not(:disabled):not(.column-grip):not(.panel-edge):not(.standings-sort){border-color:var(--accent)}
 button.primary:hover:not(:disabled){filter:brightness(1.08)}
@@ -189,8 +202,14 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .section-info > summary{width:32px;height:32px}
 .has-section-info > :is(h1,h2,.strategy-data-header,.pit-timer-header){padding-right:44px}
 .panel-toolbar button{padding:6px 10px;min-height:32px}
-@media(max-width:760px){.app-nav{padding:10px 12px;gap:8px}#app > main,#liveRace,.race-control{padding:16px 12px 28px}}
-</style><div id="app"><nav class="app-nav" aria-label="Race tools"><div class="brand"><img alt="T3 Racing logo" src="/logo.png"><span>T3 Racing<small>Portimão 24H · <span data-team-car>#248</span></small></span></div><a href="#planner">Strategy</a><a href="#live">Live race</a><a href="#live-strategy">Live race strategy</a><a href="#pitstop">Pitstop</a><a href="#control">Race control</a><a href="#info">Info</a><button type="button" id="layout-toggle" aria-pressed="false">Edit layout</button><button type="button" id="layout-reset" hidden>Reset this window</button></nav><main data-dashboard>
+@media(max-width:760px){
+#app > main,#liveRace,.race-control{padding:16px 12px 28px}section{padding:16px 14px}
+.app-nav > .brand{display:none}
+/* Below 16px a phone zooms in when a field gets the focus. */
+:is(input,select,textarea){font-size:16px!important}input:not([type=checkbox],[type=radio],[type=range]),select{min-height:40px}td input{padding-inline:2px}
+.standings-sort{min-height:40px}.section-info > summary{width:40px;height:40px}details > summary{min-height:40px;align-content:center}
+}
+</style><div id="app"><nav class="app-nav" aria-label="Race tools"><div class="brand"><img alt="T3 Racing logo" src="/logo.png"><span>T3 Racing<small>Portimão 24H · <span data-team-car>#248</span></small></span></div><a href="#planner"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6.5h9M4 12h16M4 17.5h6"/><circle cx="16" cy="6.5" r="2"/><circle cx="13" cy="17.5" r="2"/></svg><span>Strategy</span></a><a href="#live"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4"/></svg><span>Live race</span></a><a href="#live-strategy"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4.5v15h16"/><path d="m7.5 15 3.5-4 3 2.5 5-6.5"/><path d="M15.5 7H19v3.5"/></svg><span>Live race strategy</span></a><a href="#pitstop"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13.5" r="6.5"/><path d="M12 10v3.5l2 1.5M10 3.5h4M12 3.5V7"/></svg><span>Pitstop</span></a><a href="#control"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 20.5v-16M6 5.5c4-2 7 2 12 0v8c-5 2-8-2-12 0"/></svg><span>Race control</span></a><a href="#info"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/></svg><span>Info</span></a><button type="button" id="layout-toggle" aria-pressed="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="6" height="6.5" rx="1.5"/><rect x="14" y="13.5" width="6" height="6.5" rx="1.5"/></svg><span>Edit layout</span></button><button type="button" id="layout-reset" hidden>Reset this window</button></nav><main data-dashboard>
 <header class="has-section-info"><details class="section-info"><summary aria-label="About Strategy" title="About Strategy">i</summary><div class="section-info-body"><p>Provisional plan for 19–20 December 2026. The 95-minute cap and stop rules are provisional. Fuel burn and refuelling use team estimates. Pace, transit, driver-change and service times are editable placeholders.</p></div></details><small>C1 EUROCUP / PORTIMÃO</small><h1>Strategy</h1><small id="status" role="status"></small></header>
 <section data-panel="actual-strategy" data-span="12" class="has-section-info strategy-actual" aria-labelledby="actual-heading"><details class="section-info"><summary aria-label="About Actual race strategy" title="About Actual race strategy">i</summary><div class="section-info-body"><p><small>Times are race elapsed (HH:MM:SS). Grey values are the proposed remaining plan. Editing stint time moves pit entry and exit together. Editing pit entry or pit exit shifts the visit while retaining its duration when known. Edit Pit time to change the visit duration. Completed short stops are light blue and long stops are dark blue. Drag a column divider to resize. Edit timing, laps or fuel directly. Stint time uses HH:MM:SS. Clear stint time or laps to restore the calculated value. “Use feed” resets corrections and keeps your notes.</small></p><p><small id="actual-fuel-note"></small></p></div></details>
 <h2 id="actual-heading">Actual race strategy · <span data-team-car>#248</span></h2>
@@ -3659,7 +3678,7 @@ render();
     }
     toolbar.onclick = () => {
       const editing = document.body.classList.toggle('layout-editing');
-      toolbar.textContent = editing ? 'Done editing' : 'Edit layout';
+      toolbar.querySelector('span').textContent = editing ? 'Done editing' : 'Edit layout';
       toolbar.setAttribute('aria-pressed',String(editing));
       reset.hidden = !editing;
       window.dispatchEvent(new Event('resize'));
@@ -3785,7 +3804,12 @@ render();
     liveStrategy.hidden = tab !== '#live-strategy';
     info.hidden = tab !== '#info';
     for (const link of document.querySelectorAll('.app-nav a')) {
-      if (link.hash === tab) link.setAttribute('aria-current','page');
+      if (link.hash === tab) {
+        link.setAttribute('aria-current','page');
+        // On a phone the tabs scroll sideways: keep the open one in view.
+        const row = link.parentElement;
+        row.scrollLeft = link.offsetLeft - row.offsetLeft - (row.clientWidth - link.offsetWidth) / 2;
+      }
       else link.removeAttribute('aria-current');
     }
     if (tab === '#planner' && alternate) renderAlternatePlan();

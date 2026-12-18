@@ -107,7 +107,9 @@ class WorkspaceTests(TestCase):
     def test_logo_is_on_the_sign_in_page_and_the_menu(self):
         sign_in = Client().get(reverse("login"))
         self.assertContains(sign_in, reverse("logo"))
-        self.assertNotContains(sign_in, "sign-in-logo")
+        # The form carries the logo, so this page has no header.
+        self.assertContains(sign_in, 'class="sign-in-logo"')
+        self.assertNotContains(sign_in, 'class="app-header"')
         picture = Client().get(reverse("logo"))
         self.assertEqual(picture.status_code, 200)
         self.assertEqual(picture["Content-Type"], "image/png")
@@ -519,6 +521,8 @@ process.stdout.write(JSON.stringify({early, done, finished, pitted, planned, alt
         self.assertContains(listed, "T3 Practice")
         self.assertContains(listed, "?list=1")
         self.assertContains(listed, "Driver area")
+        # The header tab is the only way in: the workspace card has no link to it.
+        self.assertNotIn(reverse("driver", args=[self.space.pk]), listed.content.decode().split("</header>")[1])
         self.assertContains(listed, "View desk")
         self.assertContains(listed, reverse("driver", args=[self.space.pk]))
         self.assertContains(listed, reverse("dashboard", args=[self.space.pk]))
@@ -691,11 +695,10 @@ process.stdout.write(JSON.stringify({early, done, finished, pitted, planned, alt
         self.assertContains(panel, "engineer-one")
         self.assertContains(panel, "Engineer")
         self.assertContains(panel, 'aria-label="Admin"')
-        self.assertContains(panel, "<th scope=\"col\">Account</th>")
-        self.assertContains(panel, "<th scope=\"col\">Cars</th>")
+        self.assertContains(panel, f'?goal=details&amp;user={self.owner.pk}"')
         self.assertContains(admin.get(reverse("accounts") + "?add=1"), "Create account")
         self.assertNotContains(panel, "?goal=delete")
-        for goal, heading in (("roles", "Save role"), ("access", "Edit strategy"), ("passwords", "Set password"), ("memberships", "Remove from workspace")):
+        for goal, heading in (("roles", "Save role"), ("access", "Edit strategy"), ("passwords", "Set password"), ("memberships", "Remove</button>")):
             page = admin.get(reverse("accounts") + "?goal=" + goal)
             self.assertContains(page, heading)
         other = admin.get(reverse("accounts") + f"?goal=details&user={self.owner.pk}")
@@ -839,9 +842,14 @@ process.stdout.write(JSON.stringify({early, done, finished, pitted, planned, alt
         desk = admin.get(reverse("dashboard", args=[self.space.pk]))
         self.assertContains(desk, 'class="app-header"')
         self.assertContains(desk, 'aria-label="Home"')
+        # The menu comes right after the logo; Sign out closes the bar.
+        bar = desk.content.decode().split('class="app-header"')[1].split("</header>")[0]
+        self.assertLess(bar.index('aria-label="Home"'), bar.index('class="sign-out"'))
         self.assertContains(desk, reverse("accounts"))
         self.assertContains(desk, "Sign out")
         self.assertContains(desk, "TV Board")
+        # Reload and draft stay hidden until needed, although the buttons set their own display.
+        self.assertContains(desk, ".workspace-sync [hidden]{display:none}")
         self.assertContains(desk, reverse("board", args=[self.space.pk]))
         self.assertNotContains(desk, "Engineer desk")
         self.assertNotContains(desk, ">Pit TV</")
@@ -850,13 +858,89 @@ process.stdout.write(JSON.stringify({early, done, finished, pitted, planned, alt
         board = admin.get(reverse("board", args=[self.space.pk]))
         self.assertContains(board, 'class="app-header"')
         self.assertContains(board, "Workspaces")
+        self.assertContains(board, f'href="{reverse("dashboard", args=[self.space.pk])}" aria-label="Back to desk"')
         self.assertContains(board, "Sign out")
         self.assertNotContains(board, "Engineer desk")
+        # The workspace card shows each driver with a photo, or the first letter of the name.
+        self.assertContains(self.client.get(reverse("workspaces")), '<ul class="card-drivers"')
+        # The Pit TV gets a photo only for drivers who uploaded one.
+        self.assertContains(board, '"driverPhotos": {}')
+        Profile.objects.filter(user=driver).update(avatar="avatars/face.png")
+        self.assertContains(admin.get(reverse("board", args=[self.space.pk])),
+                            f'"Driver 1": "{reverse("account_avatar", args=[driver.pk])}"')
+        self.assertContains(self.client.get(reverse("workspaces")),
+                            f'<img src="{reverse("account_avatar", args=[driver.pk])}" alt="">')
         area = waiting.get(reverse("driver", args=[self.space.pk]))
         self.assertContains(area, 'class="app-header"')
         self.assertContains(area, "Driver area")
         self.assertContains(area, "Sign out")
         self.assertNotContains(area, "Engineer desk")
+
+    def test_live_stints_follow_timing_and_compare_with_the_plan(self):
+        script = r"""
+const {liveStints, drivenSeconds, expectedSeconds} = require("./race/assets/proposal.js");
+const {raceStart} = require("./race/assets/driver.js");
+const run = (elapsed, stints, edits) => liveStints({timing:{session:"s", elapsed, stints}, edits});
+const planned = liveStints({});
+const stints = [{start:0, entry:5400, exit:5530, driver:"Driver 1"}, {start:5530, driver:"Driver 2"}];
+const live = run(7000, stints);
+const pit = run(5450, [{start:0, entry:5400, driver:"Driver 1"}]);
+// One stop above the allowed count leaves no proposal: the saved plan carries on from the current stint.
+const many = Array.from({length:17}, (_, i) => ({start:i*4800, entry:i*4800+4600, exit:(i+1)*4800, driver:"Driver 1"}));
+const late = run(17*4800+10, [...many, {start:17*4800, driver:"Driver 3"}]);
+const over = run(86400, [{start:80000, driver:"Driver 1"}]);
+const at = Date.parse("2026-12-19T16:00:00Z"), seen = {running:true, session:"a"};
+const first = raceStart(seen, 100, "", at+100000, null);
+process.stdout.write(JSON.stringify({planned, live, pit, late, over,
+  hidden:run(7000, stints, {s:{1:{hiddenStint:true}}}).rows[0].number,
+  driven:drivenSeconds(live.rows, "Driver 1", 7000), driving:drivenSeconds(live.rows, "Driver 2", 7000),
+  expected:expectedSeconds(live.rows, "Driver 1", 3000),
+  starts:[first.at-at, raceStart(seen, 100, "", at+105000, first).at-at, raceStart(seen, 100, "", at+160000, first).at-at,
+    raceStart({running:false, session:"a"}, 100, "", at+900000, first).at-at,
+    raceStart({startedAt:"2026-12-19T16:00:00Z"}, 5, "", 0, null).at-at],
+  fallback:raceStart(null, null, "2026-12-19T16:00", 0, null).live, none:raceStart(null, null, "", 0, null)}));
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script], cwd=Path(__file__).resolve().parents[1],
+                                capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertFalse(data["planned"]["live"])
+        self.assertEqual(len(data["planned"]["rows"]), 16)
+        live = data["live"]["rows"]
+        self.assertTrue(data["live"]["proposed"])
+        self.assertEqual([row["state"] for row in live[:3]], ["done", "now", "upcoming"])
+        self.assertEqual([row["driver"] for row in live[:3]], ["Driver 1", "Driver 2", "Driver 3"])
+        self.assertEqual((live[0]["finish"], live[0]["stop"]["kind"], live[0]["planned"]["start"]), (5400, "short", 0))
+        self.assertEqual((data["driven"], data["driving"], data["expected"]), (5400, 1470, 3000))
+        self.assertEqual(data["pit"]["rows"][0]["state"], "pit")
+        self.assertEqual(data["pit"]["rows"][0]["finish"], 5400)
+        self.assertFalse(data["late"]["proposed"])
+        self.assertEqual(data["over"]["rows"][-1]["state"], "done")
+        for name in ("planned", "live", "pit", "late", "over"):
+            rows = data[name]["rows"]
+            self.assertEqual((rows[-1]["finish"], rows[-1]["stop"]), (86400, None), name)
+            for before, after in zip(rows, rows[1:]):
+                self.assertLessEqual(before["finish"], after["start"], name)
+        self.assertEqual(data["starts"], [0, 0, 60000, 0, 0])
+        self.assertFalse(data["fallback"])
+        self.assertIsNone(data["none"])
+
+    def test_team_ranking_orders_drivers_by_best_lap(self):
+        script = r"""
+const {teamRanking} = require("./race/assets/driver.js");
+const rows = [{number:1, driver:"Ana", start:0, state:"done"}, {number:2, driver:"Rui", start:500, state:"done"},
+  {number:3, driver:"Ana", start:900, state:"now"}, {number:4, driver:"Eva", start:2000, state:"upcoming"}];
+const lap = (time, seconds, condition, driver) => ({time, seconds, condition, driver});
+process.stdout.write(JSON.stringify({ranking:teamRanking(rows, [
+  lap(140, 140, "Green"), lap(450, 100, "Pit lap"), lap(640, 138, "Green", "Feed name"), lap(780, null, "Green"),
+  lap(1040, 137, "Green")]), empty:teamRanking(rows, undefined), unknown:teamRanking([], [lap(140, 140, "Green", "Ana")])}));
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script], cwd=Path(__file__).resolve().parents[1],
+                                capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertEqual([(item["place"], item["driver"], item["stint"], item["best"], item["gap"], item["laps"]) for item in data["ranking"]],
+                         [(1, "Ana", 3, 137, None, 3), (2, "Rui", 2, 138, 1, 2), (None, "Eva", None, None, None, 0)])
+        self.assertEqual([item["place"] for item in data["empty"]], [None, None, None])
+        self.assertEqual((data["unknown"][0]["driver"], data["unknown"][0]["stint"]), ("Ana", None))
 
     def test_standings_window_keeps_the_car_between_its_neighbours(self):
         node = shutil.which("node")

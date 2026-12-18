@@ -1,0 +1,45 @@
+<form class="telegram-settings" novalidate action="{% url 'telegram_settings' space.id %}">{% csrf_token %}
+<header>
+<span class="telegram-badge">{% include "race/action_icon.html" with icon="telegram" %}</span>
+<div><h2 id="telegram-title">Telegram channel</h2><p class="muted">#{{ space.car_number }} · {{ space.name }}</p></div>
+<button type="button" class="quiet telegram-close" data-telegram-close aria-label="Close">×</button>
+</header>
+<div id="telegram-status" role="status" data-subscribe="{{ subscribe_url }}"{% if test and test.status == "pending" %} data-waiting{% endif %}>
+{% if saved %}<p class="telegram-note is-good">Saved.</p>{% endif %}
+{% if not channel %}{% elif channel.last_error %}<p class="telegram-note is-bad">Last problem: {{ channel.last_error }}{% if not subscribe_url %}<br>The Subscribe button is hidden. Fix the problem, then send a test message.{% endif %}</p>
+{% elif not subscribe_url %}<p class="telegram-note">Not confirmed yet. The Subscribe button appears once Telegram accepts a test message.</p>
+{% elif channel.enabled %}<p class="telegram-note">Connected. Race Control messages are published.</p>
+{% else %}<p class="telegram-note">Connected. Race Control messages are paused, and team messages still go out.</p>{% endif %}
+{% if test and subscribe_url or test and test.status != "sent" %}<p class="telegram-note{% if test.status == 'sent' %} is-good{% elif test.status != 'pending' %} is-bad{% endif %}">Test message: {{ test.get_status_display }}{% if test.status == "pending" %}. If this stays, the worker is not running.{% endif %}</p>{% endif %}
+{% if space.source == "sample" %}<p class="telegram-note">This workspace uses sample data, which has no live messages to publish.</p>{% endif %}
+</div>
+{% if not channel %}<label class="telegram-field" id="telegram-found" data-waiting><span>Choose the channel</span>
+<select name="found"{% if not found %} disabled{% endif %}>
+<option value="">{% if found %}Choose a channel{% else %}No free channel yet{% endif %}</option>
+{% for item in found %}<option value="{{ item.value }}">{{ item.title }} · {% if item.username %}public @{{ item.username }}{% else %}private{% endif %}{% if item.added_by %} · added by {{ item.added_by }}{% endif %}</option>
+{% endfor %}</select>
+<small>Channels where the bot can post and that no workspace uses. To add one, make {% if bot %}@{{ bot }}{% else %}the bot{% endif %} an administrator of it in Telegram.</small></label>{% endif %}
+<details class="telegram-manual"{% if channel or form.channel.errors and form.channel.value %} open{% endif %}><summary>{% if channel %}Channel address{% else %}Channel not listed?{% endif %}</summary>
+<label class="telegram-field"><span>Channel</span>{{ form.channel }}<small>{{ form.channel.help_text }}</small></label>
+</details>
+{{ form.channel.errors }}
+<label class="telegram-field" data-telegram-invite><span>Invite link</span>{{ form.invite_url }}<small>{{ form.invite_url.help_text }}</small></label>
+{{ form.invite_url.errors }}
+<label class="telegram-field"><span>Messages</span>{{ form.scope }}</label>
+{{ form.scope.errors }}
+<label class="telegram-field"><span>Language</span>{{ form.language }}<small>In Portuguese, known Race Control phrases are translated with the original below. Others, and what your team writes, stay as written.</small></label>
+{{ form.language.errors }}
+<label class="telegram-check">{{ form.enabled }}<span>Publish Race Control messages</span></label>
+<footer>
+{% if channel %}<button type="button" class="danger" data-telegram-ask>Disconnect</button>
+<button type="button" class="quiet" data-telegram-action="test">Send test message</button>{% endif %}
+<button type="submit">{% if channel %}Save{% else %}Connect{% endif %}</button>
+</footer>
+{% if channel %}<div class="telegram-confirm" role="group" aria-labelledby="telegram-confirm-copy" hidden>
+<p id="telegram-confirm-copy"><strong>Disconnect this channel?</strong> Its driver acknowledgements are deleted. The channel itself stays in Telegram.</p>
+<div class="dialog-actions">
+<button type="button" class="quiet" data-telegram-keep>Keep connected</button>
+<button type="button" class="danger" data-telegram-action="disconnect">Disconnect channel</button>
+</div>
+</div>{% endif %}
+</form>
