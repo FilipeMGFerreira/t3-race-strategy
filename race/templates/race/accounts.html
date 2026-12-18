@@ -189,6 +189,29 @@
 </ul>
 {% else %}<p>No one is on a workspace.</p>{% endif %}
 </section>
+{% elif goal == "telegram" %}
+<section>
+<h2>Telegram bot</h2>
+<p class="muted">One bot publishes to the channels of all workspaces.</p>
+{% if bot_ready %}<p class="telegram-note is-good">Connected as <a href="https://t.me/{{ bot.username }}" target="_blank" rel="noopener noreferrer">@{{ bot.username }}</a></p>
+{% elif bot.sealed_token %}<p class="telegram-note is-bad">The saved token can no longer be read. Paste it again.</p>
+{% elif bot.username %}<p class="telegram-note">@{{ bot.username }} runs with a token set on the server. A token you save here is used instead.</p>
+{% else %}<p class="telegram-note">No bot yet. Messages wait until you save its token.</p>{% endif %}
+<form class="stack-form bot-form" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="telegram">
+<input type="hidden" name="action" value="save-bot">
+<label>{% if bot_ready %}New bot token{% else %}Bot token{% endif %} {{ bot_form.bot_token }}</label>
+<p class="muted">Copy it from <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram. It is stored encrypted and never shown again.{% if bot_ready %} If you change to another bot, make it an administrator of every channel.{% endif %}</p>
+<button>{% if bot_ready %}Replace token{% else %}Save token{% endif %}</button>
+</form>
+{% if bot.sealed_token %}
+<form class="detail-delete" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="telegram">
+<input type="hidden" name="action" value="remove-bot">
+<button class="danger with-icon">{% include "race/action_icon.html" with icon="delete" %}<span>Remove token</span></button>
+</form>
+{% endif %}
+</section>
 {% endif %}
 {% if goal == "roles" or goal == "access" %}
 <script>

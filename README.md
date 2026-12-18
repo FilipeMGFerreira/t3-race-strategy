@@ -41,7 +41,7 @@ remaining commands. Local development uses SQLite.
 
 1. Put the files in this bundle at the root of a private Git repository.
 2. Connect that repository to Render and create a Blueprint from `render.yaml`.
-   Review the web and database plans and their recurring charges before creating them.
+   Review the web, worker and database plans and their recurring charges before creating them.
 3. After the deployment succeeds, run `python manage.py createsuperuser` in
    the web service shell to create the first account.
 4. Sign in at the generated HTTPS URL, create a practice workspace, and use
@@ -60,7 +60,8 @@ should continue to serve the site. Keep `T3_DEV` off on Render.
 A workspace can publish its Race Control messages to a Telegram channel. Everyone
 in the workspace gets a **Subscribe on Telegram** button on Workspaces that opens the channel.
 
-1. Create a bot with [@BotFather](https://t.me/BotFather) and keep its token out of Git.
+1. Create a bot with [@BotFather](https://t.me/BotFather). An admin pastes its token under
+   **Admin**, **Telegram**. It is stored encrypted with `SECRET_KEY` and never shown again.
 2. Run the worker next to the web app, against the same database:
 
 ```powershell
@@ -94,16 +95,18 @@ the sender sees who has. **Send reminder** sends it again, naming the drivers wh
 With it off, the message only goes to the channel.
 Every message still goes to the channel, so a message for one driver is not private.
 
-The worker reads `TELEGRAM_BOT_TOKEN` from the environment, or from a `.env` file in the
-project folder with the line `TELEGRAM_BOT_TOKEN=<token>`. Git ignores that file.
+The worker picks up a token saved in the app within seconds. Without one, it reads
+`TELEGRAM_BOT_TOKEN` from the environment, or from a `.env` file in the project folder with
+the line `TELEGRAM_BOT_TOKEN=<token>`. Git ignores that file. If `SECRET_KEY` changes, paste
+the token in the app again.
 
 Messages that were already on screen when the channel is connected are not sent.
 After an interruption, messages older than ten minutes are skipped. Removing someone
 from a workspace does not remove them from the Telegram channel; do that in Telegram.
 
-On Render the worker needs its own background worker service, which has a separate
-charge. It is not in `render.yaml` yet. It runs `python manage.py notify_worker` and
-needs `SECRET_KEY`, `DATABASE_URL` and `TELEGRAM_BOT_TOKEN`.
+On Render, `render.yaml` creates the worker as its own service, `t3-race-strategy-telegram`,
+with a separate charge, and every deploy updates it. It waits until an admin saves the bot
+token in the app. Run one worker per bot, so use another bot for local testing.
 
 ## Engineer workflow
 

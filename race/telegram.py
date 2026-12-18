@@ -1,4 +1,5 @@
 """Publish new Race Control messages to each workspace's Telegram channel."""
+import base64
 import hashlib
 import json
 import re
@@ -7,6 +8,8 @@ import urllib.request
 from datetime import timedelta
 from time import monotonic
 
+from cryptography.fernet import Fernet, InvalidToken
+from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -81,6 +84,30 @@ def call(token, method, payload, timeout=10):
     except (OSError, ValueError) as error:
         # The request URL holds the token, so only the error type is reported.
         raise TelegramError(f"Could not reach Telegram ({type(error).__name__})") from None
+
+
+def token_box():
+    key = hashlib.sha256(b"telegram-bot-token:" + settings.SECRET_KEY.encode()).digest()
+    return Fernet(base64.urlsafe_b64encode(key))
+
+
+def saved_token():
+    """The token an admin saved in the app. Blank when there is none, or SECRET_KEY has changed since."""
+    sealed = TelegramBot.objects.filter(pk=1).values_list("sealed_token", flat=True).first()
+    try:
+        return token_box().decrypt(sealed.encode()).decode() if sealed else ""
+    except InvalidToken:
+        return ""
+
+
+def save_token(token):
+    """Check the token with Telegram, then keep it encrypted. Raises TelegramError when it is not accepted."""
+    username = call(token, "getMe", {}, timeout=8)["username"]
+    with transaction.atomic():
+        if not TelegramBot.objects.filter(pk=1, username=username).exists():
+            TelegramFoundChannel.objects.all().delete()  # These are the channels of the previous bot.
+        TelegramBot.objects.update_or_create(pk=1, defaults={
+            "username": username, "sealed_token": token_box().encrypt(token.encode()).decode()})
 
 
 def digest(*parts):

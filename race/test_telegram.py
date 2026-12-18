@@ -7,16 +7,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core.management import CommandError, call_command
+from django.core.management import call_command
 from django.test import Client, SimpleTestCase, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .management.commands.notify_worker import bot_token
-from .models import Acknowledgement, Membership, Profile, TelegramChannel, TelegramDelivery, Workspace
+from .management.commands.notify_worker import bot_token, wait_for_migrations
+from .models import (
+    Acknowledgement, Membership, Profile, TelegramBot, TelegramChannel, TelegramDelivery, TelegramFoundChannel, Workspace,
+)
 from .teamstream import TimingSession, mentioned_cars
 from .portuguese import translate
-from .telegram import Notifier, TelegramError, collect, deliver, queue_team_message, queue_test, send_message, team_text
+from .telegram import (
+    Notifier, TelegramError, collect, deliver, queue_team_message, queue_test, saved_token, send_message,
+    team_text,
+)
 
 SESSION = (b"<session><event>E</event><track>T</track><name>R</name>"
            b"<start>01.01.2026 12:00:00</start><end>02.01.2026 12:00:00</end></session>")
@@ -251,10 +256,58 @@ class TelegramTests(TestCase):
         page = self.client.post(reverse("telegram_settings", args=[other.pk]), {"action": "disconnect"})
         self.assertContains(page, 'value="-1009"')
 
-    def test_worker_needs_a_token(self):
-        with patch("race.management.commands.notify_worker.bot_token", return_value=""), \
-                self.assertRaises(CommandError):
-            call_command("notify_worker")
+    def test_worker_waits_for_a_token_and_follows_changes(self):
+        worker = "race.management.commands.notify_worker."
+        out = io.StringIO()
+        with patch(worker + "bot_token", return_value=""), patch(worker + "Notifier") as notifier, \
+                patch(worker + "saved_token", side_effect=["", "one", "one", "two"]), \
+                patch(worker + "time.sleep", side_effect=[None, None, None, KeyboardInterrupt]):
+            call_command("notify_worker", stdout=out)
+        self.assertIn("Waiting for a bot token", out.getvalue())
+        self.assertEqual([item.args[0] for item in notifier.call_args_list], ["one", "two"])
+        self.assertEqual(notifier.return_value.tick.call_count, 3)
+
+    def test_admin_saves_the_bot_token_encrypted(self):
+        boss = get_user_model().objects.create_user("boss")
+        Profile.ensure(boss, Profile.Role.ADMIN)
+        admin = Client()
+        admin.force_login(boss)
+        page, token = reverse("accounts"), "123456:" + "Ab-_" * 9
+        form = {"action": "save-bot", "goal": "telegram", "bot_token": token}
+        TelegramFoundChannel.objects.create(chat_id="-1", title="Old bot")
+        with patch("race.telegram.call", return_value={"username": "t3_bot"}) as call:
+            self.assertEqual(self.client.post(page, form).status_code, 404)  # An engineer cannot.
+            self.assertContains(admin.post(page, {**form, "bot_token": "x/../y"}), "not a bot token")
+            call.assert_not_called()
+            self.assertRedirects(admin.post(page, form), page + "?goal=telegram")
+        self.assertFalse(TelegramFoundChannel.objects.exists())
+        self.assertNotIn(token, TelegramBot.objects.get().sealed_token)
+        self.assertEqual(saved_token(), token)
+        shown = admin.get(page + "?goal=telegram")
+        self.assertContains(shown, "@t3_bot")
+        self.assertNotContains(shown, token)
+        for detail, message in (("Telegram 401: Unauthorized", "did not accept"), ("Could not reach Telegram", "Try again")):
+            with patch("race.telegram.call", side_effect=TelegramError(detail)):
+                refused = admin.post(page, form)
+            self.assertContains(refused, message)
+            self.assertNotContains(refused, token)
+        self.assertEqual(saved_token(), token)  # A refused token leaves the saved one in place.
+        with self.settings(SECRET_KEY="changed"):
+            self.assertEqual(saved_token(), "")
+        with patch("race.views.saved_token", return_value=""):
+            self.assertContains(admin.get(page + "?goal=telegram"), "can no longer be read")
+        admin.post(page, {"action": "remove-bot"})
+        self.assertEqual(saved_token(), "")
+
+    def test_worker_waits_for_the_database_migrations(self):
+        said = []
+        wait_for_migrations(said.append)
+        self.assertEqual(said, [])
+        worker = "race.management.commands.notify_worker."
+        with patch(worker + "migrations_pending", side_effect=[True, True, False]), \
+                patch(worker + "time.sleep") as sleep:
+            wait_for_migrations(said.append)
+        self.assertEqual((len(said), sleep.call_count), (1, 1))
 
     def test_token_comes_from_the_environment_or_the_env_file(self):
         with tempfile.TemporaryDirectory() as folder:
