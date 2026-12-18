@@ -178,9 +178,11 @@ class TelegramChannel(models.Model):
 
 
 class TelegramBot(models.Model):
-    """The bot the worker runs as. One row, so the web app can link to the bot without its token."""
+    """The bot the worker runs as. One row."""
 
     username = models.CharField(max_length=64)
+    # Encrypted with SECRET_KEY, and blank when the worker gets its token from the environment.
+    sealed_token = models.TextField(blank=True)
 
 
 class TelegramFoundChannel(models.Model):

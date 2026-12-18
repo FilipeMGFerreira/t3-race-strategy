@@ -45,6 +45,15 @@ class TeamMessageForm(forms.Form):
         self.fields["to"].choices = [("", "Whole team"), *everyone, *((str(pk), name) for pk, name in drivers)]
 
 
+class BotTokenForm(forms.Form):
+    bot_token = forms.RegexField(
+        r"^[0-9]{5,20}:[A-Za-z0-9_-]{30,100}$", label="Bot token",
+        widget=forms.PasswordInput(attrs={"autocomplete": "off", "spellcheck": "false"}),
+        error_messages={"required": "Paste the token first.",
+                        "invalid": "That is not a bot token. Copy all of it from @BotFather."},
+    )
+
+
 class TelegramChannelForm(forms.Form):
     channel = forms.CharField(
         max_length=200, error_messages={"required": "Choose a channel first."},

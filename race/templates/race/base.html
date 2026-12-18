@@ -86,7 +86,7 @@ form[data-track]:not(.is-changed) button:not(.quiet){background:transparent;bord
 .member-cars li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.4rem 0 .4rem .8rem;border-left:2px solid var(--line)}
 .member-cars strong{font-weight:500}.member-cars form{margin:0}
 .back-link{margin-bottom:1.1rem}
-.stack-form{display:grid;gap:.9rem;max-width:30rem}.stack-form p{margin:0}.stack-form button{min-height:2.75rem}
+.stack-form{display:grid;gap:.9rem;max-width:30rem}.bot-form{margin-top:1.1rem}.stack-form p{margin:0}.stack-form button{min-height:2.75rem}
 .stack-form .helptext{display:block;margin-top:.35rem;font-size:.88rem}.stack-form .errorlist{margin:0;padding:0;list-style:none}
 .stack-form ul:not(.errorlist){margin:0;padding-left:1.1rem;color:var(--muted);font-size:.88rem;line-height:1.45}
 @media(min-width:760px){
@@ -214,6 +214,7 @@ a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
   .sign-in-page{padding:1rem .75rem}.sign-in{padding:1.5rem 1.15rem 1.25rem}
   .admin-tabs{gap:.1rem;padding:.25rem}
   .admin-tabs a{flex-direction:column;gap:.25rem;min-width:0;min-height:3.25rem;padding:.3rem .1rem;font-size:.7rem;line-height:1.1}
+  @media(max-width:374px){.admin-tabs a{font-size:.6rem}.admin-tabs .menu-icon{width:16px}}
   input:not([type="checkbox"],[type="radio"]),select{min-height:2.75rem}
   section button,section a.button{min-height:2.75rem}
 }

@@ -24,7 +24,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from .feeds import replay_snapshot
 from .forms import (
-    AccountDetailsForm, AccountRoleForm, AddByRoleForm, AddDriverForm, AdminPasswordForm,
+    AccountDetailsForm, AccountRoleForm, AddByRoleForm, AddDriverForm, AdminPasswordForm, BotTokenForm,
     CreateAccountForm, InvitationForm, RoleAccessForm, TeamMessageForm, TelegramChannelForm, WorkspaceForm,
 )
 from .models import (
@@ -33,7 +33,10 @@ from .models import (
 )
 from .settings import BASE
 from .shanghai import shanghai_snapshot
-from .telegram import latest_test, queue_reminder, queue_team_message, queue_test, reminders, team_text
+from .telegram import (
+    TelegramError, latest_test, queue_reminder, queue_team_message, queue_test, reminders, save_token, saved_token,
+    team_text,
+)
 from .themes import paint_dashboard
 
 SHARED = frozenset({
@@ -930,6 +933,7 @@ ADMIN_GOALS = {
     "access": "Access",
     "passwords": "Passwords",
     "memberships": "Memberships",
+    "telegram": "Telegram",
 }
 
 PERMISSION_LABELS = (
@@ -987,6 +991,20 @@ def role_access_rows():
     return rows
 
 
+def save_bot_token(data):
+    """Keep the token if Telegram accepts it. Returns what went wrong, without the token."""
+    form = BotTokenForm(data)
+    if not form.is_valid():
+        return form_notice(form)
+    try:
+        save_token(form.cleaned_data["bot_token"])
+    except TelegramError as error:
+        if str(error).startswith(("Telegram 401", "Telegram 404")):
+            return "Telegram did not accept this token. Copy it again from @BotFather."
+        return "Telegram could not check the token. Try again in a moment."
+    return ""
+
+
 def accounts_target(goal):
     if goal not in ADMIN_GOALS or goal == "users":
         return redirect("accounts")
@@ -1008,7 +1026,7 @@ def accounts(request):
         action = request.POST.get("action") or ("role" if "role" in request.POST else "")
         goal = request.POST.get("goal") or {
             "create": "add", "role": "roles", "access": "access", "password": "passwords",
-            "detach": "memberships", "delete": "delete", "details": "details",
+            "save-bot": "telegram", "remove-bot": "telegram", "detach": "memberships", "delete": "delete", "details": "details",
         }.get(action, "users")
         if goal == "new":
             goal = "add"
@@ -1057,6 +1075,13 @@ def accounts(request):
                 target.save(update_fields=["password"])
                 return accounts_target("passwords")
             notice = form_notice(form)
+        elif action == "save-bot":
+            notice = save_bot_token(request.POST)
+            if not notice:
+                return accounts_target("telegram")
+        elif action == "remove-bot":
+            TelegramBot.objects.filter(pk=1).update(sealed_token="", username="")
+            return accounts_target("telegram")
         elif action == "detach":
             get_object_or_404(Membership, pk=request.POST.get("membership")).delete()
             return accounts_target("memberships")
@@ -1096,6 +1121,9 @@ def accounts(request):
         "has_memberships": any(row["memberships"] for row in rows),
         "details_form": details_form, "selected": selected_row,
         "permission_labels": PERMISSION_LABELS,
+        "bot": TelegramBot.objects.filter(pk=1).first() if goal == "telegram" else None,
+        "bot_ready": goal == "telegram" and bool(saved_token()),
+        "bot_form": BotTokenForm(),
         "access_rows": role_access_rows() if goal == "access" else [],
     })
 
