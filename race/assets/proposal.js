@@ -538,6 +538,15 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits,raceSeconds})
   };
 }
 
+/* The last moment the car can pit: the maximum stint and the stops still owed both allow it.
+   In the pits, or without a pit window, the pit call is kept as it is. */
+function latestPitCall(call,elapsed) {
+  const latest = call.window?.latest;
+  if (!['pit','overdue'].includes(call.state) || !Number.isFinite(latest)) return {state:call.state,timeLeft:call.timeLeft,latest:false};
+  const timeLeft = latest-elapsed;
+  return {state:timeLeft < 0 ? 'overdue' : 'pit',timeLeft,latest:true};
+}
+
 /* Every stint of the race in order: driven ones as recorded, then the live proposal.
    Without a proposal the saved plan is followed from where the car is now.
    `planned` is the same stint in the saved plan, to compare with. */
@@ -656,6 +665,6 @@ function currentDriverStint(timing,edits,settings) {
   return {start,end,visits};
 }
 
-const t3Proposal = {driverOnCar,trackLimitStatus,trackLimitTimes,stopAndGoConflict,currentDriverStint,nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
+const t3Proposal = {driverOnCar,trackLimitStatus,trackLimitTimes,stopAndGoConflict,currentDriverStint,nextPitCall,latestPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3Proposal;
 if (typeof window !== 'undefined') window.t3Proposal = t3Proposal;

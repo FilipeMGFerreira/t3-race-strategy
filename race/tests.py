@@ -997,6 +997,28 @@ process.stdout.write(JSON.stringify({counts:rows.slice(0, 4).map(row => row.trac
         self.assertTrue(all("Drive-through penalty" in item["text"] for item in data["levels"][3:5]))
         self.assertTrue(all(item["text"].startswith("60 s stop and go") for item in data["levels"][5:]))
 
+    def test_pit_card_counts_down_to_the_latest_pit_entry(self):
+        script = r"""
+const {nextPitCall, latestPitCall, defaults, newStops} = require("./race/assets/proposal.js");
+const at = (elapsed, inPits=false, entry) => {
+  const call = nextPitCall({settings:defaults, stops:newStops(defaults), alternate:null, edits:{}, inPits,
+    timing:{session:"s", elapsed, lapTimes:[], stints:[{start:0, entry, driver:"Driver 1"}]}});
+  return {call, shown:latestPitCall(call, elapsed)};
+};
+process.stdout.write(JSON.stringify({early:at(600), late:at(5800), pitted:at(4300, true, 4000),
+  none:latestPitCall({state:"pit", timeLeft:50, window:{latest:null}}, 10)}));
+"""
+        result = subprocess.run([shutil.which("node"), "-e", script], cwd=Path(__file__).resolve().parents[1],
+                                capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        # 95 minutes is the maximum stint, and the proposal runs up to it.
+        self.assertEqual(data["early"]["shown"], {"state": "pit", "timeLeft": 5700 - 600, "latest": True})
+        self.assertEqual(data["early"]["call"]["timeLeft"], data["early"]["shown"]["timeLeft"])
+        self.assertEqual(data["late"]["shown"], {"state": "overdue", "timeLeft": -100, "latest": True})
+        self.assertEqual(data["pitted"]["shown"]["state"], "exit")
+        self.assertEqual(data["pitted"]["shown"]["timeLeft"], data["pitted"]["call"]["timeLeft"])
+        self.assertEqual(data["none"], {"state": "pit", "timeLeft": 50, "latest": False})
+
     def test_dashboard_scripts_parse(self):
         script = r"""
 const html = require("fs").readFileSync("race/assets/dashboard.html", "utf8");

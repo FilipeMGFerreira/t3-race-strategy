@@ -577,7 +577,7 @@
     $('car-state').dataset.where = where;
     setIcon('where-icon', where === 'pit' ? 'i-garage' : where === 'track' ? 'i-car' : 'i-clock');
     text('car-state-label', where === 'pit' ? 'In the pits' : where === 'track' ? 'On track' : 'Not in the feed');
-    const call = proposal.nextPitCall({
+    const planned = proposal.nextPitCall({
       settings:plan?.config, stops:plan?.stops, alternate, edits,
       timing:{
         session,
@@ -585,6 +585,8 @@
       },
       inPits:inPits(ours), raceSeconds:timing.clock?.raceSeconds,
     });
+    // The card, the crew banner and its alerts all count down to the latest pit entry.
+    const call = {...planned, ...proposal.latestPitCall(planned, elapsed)};
     const pit = $('pit-card');
     pit.dataset.state = call.state;
     paintStop('stop-chip', 'stop-icon', 'stop-class', call.stopClass);
@@ -619,7 +621,7 @@
     $('pit-time').dataset.kind = 'time';
     const overdue = call.state === 'overdue';
     setIcon('pit-kicker-icon', call.state === 'exit' ? 'i-garage' : overdue ? 'i-clock' : 'i-watch');
-    text('pit-kicker-text', call.state === 'exit' ? 'Pit exit' : overdue ? 'Pit overdue' : 'Next pit');
+    text('pit-kicker-text', call.state === 'exit' ? 'Pit exit' : overdue ? 'Pit overdue' : call.latest ? 'Max time to pit' : 'Next pit');
     text('pit-laps-text', '');
     text('pit-note', call.state === 'exit' ? 'Getting in' : overdue ? 'Still out' : 'Gets in next');
     syncNextPitClock(call, Number(plan?.config?.pace) || 145);
