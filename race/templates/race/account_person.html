@@ -1,2 +1,2 @@
 {% include "race/avatar.html" %}
-<span class="person-name"><strong>{% firstof row.display_name row.user.get_username %}</strong>{% if row.user == request.user %} <span class="pill is-you">You</span>{% endif %}{% if row.display_name %}<span class="person-login">{{ row.user.get_username }}</span>{% endif %}</span>
+<span class="person-name"><strong translate="no">{% firstof row.display_name row.user.get_username %}</strong>{% if row.user == request.user %} <span class="pill is-you">You</span>{% endif %}{% if row.display_name %}<span class="person-login" translate="no">{{ row.user.get_username }}</span>{% endif %}</span>

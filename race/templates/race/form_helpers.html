@@ -1,0 +1,47 @@
+<dialog id="confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+<form method="dialog">
+<h2 id="confirm-title"></h2>
+<p id="confirm-copy"></p>
+<div class="dialog-actions">
+<button class="quiet" value="cancel" autofocus>Cancel</button>
+<button class="danger" value="yes" id="confirm-yes"></button>
+</div>
+</form>
+</dialog>
+<script>
+(function () {
+  // A form with data-confirm asks first. A dialog, because some embedded browsers block confirm().
+  const dialog = document.getElementById("confirm-dialog");
+  let waiting = null;
+  document.addEventListener("submit", function (event) {
+    const form = event.target;
+    if (!form.dataset.confirm || form === waiting?.sending) return;
+    event.preventDefault();
+    waiting = {form: form, button: event.submitter};
+    document.getElementById("confirm-title").textContent = form.dataset.confirm;
+    document.getElementById("confirm-copy").textContent = form.dataset.confirmText || "";
+    document.getElementById("confirm-yes").textContent = form.dataset.confirmButton || "Continue";
+    dialog.returnValue = "cancel";
+    dialog.showModal();
+  });
+  dialog.addEventListener("close", function () {
+    if (dialog.returnValue !== "yes" || !waiting) { waiting = null; return; }
+    waiting.sending = waiting.form;
+    waiting.form.requestSubmit(waiting.button);
+    waiting = null;
+  });
+  dialog.addEventListener("click", function (event) {
+    if (event.target === dialog && event.detail) {
+      const box = dialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) dialog.close("cancel");
+    }
+  });
+  // Save stands out only on the row that was changed.
+  document.querySelectorAll("form[data-track]").forEach(function (form) {
+    const start = new URLSearchParams(new FormData(form)).toString();
+    form.addEventListener("input", function () {
+      form.classList.toggle("is-changed", new URLSearchParams(new FormData(form)).toString() !== start);
+    });
+  });
+})();
+</script>

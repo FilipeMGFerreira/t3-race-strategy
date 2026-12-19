@@ -4,16 +4,22 @@
 .app-header .brand img{width:2.5rem;height:2.5rem;border-radius:.4rem;display:block}
 /* Pages are quiet tabs. The one you are on gets the accent bar along the bottom edge of the header. */
 .app-header .home-menu{display:flex;align-items:stretch;gap:.15rem;margin:0;min-width:0}
-.app-header .home-menu a,.app-header .home-menu span,.app-header .sign-out{position:relative;display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;margin:0;padding:0 .8rem;border:0;border-radius:.4rem;background:transparent;color:var(--muted);font-family:inherit;font-size:.95rem;font-weight:600;line-height:1.15;text-decoration:none;cursor:pointer}
+.app-header .home-menu a,.app-header .home-menu span,.app-header .sign-out,.app-header .language .pick{position:relative;display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;margin:0;padding:0 .8rem;border:0;border-radius:.4rem;background:transparent;color:var(--muted);font-family:inherit;font-size:.95rem;font-weight:600;line-height:1.15;text-decoration:none;cursor:pointer}
 .app-header .home-menu a,.app-header .home-menu span{border-radius:0}
 .app-header .home-menu span{opacity:.55;cursor:default}
-.app-header .home-menu a:hover,.app-header .sign-out:hover{background:var(--wash);color:var(--text)}
-.app-header .home-menu a:focus-visible,.app-header .sign-out:focus-visible,.app-header .brand:focus-visible{outline:2px solid var(--bright);outline-offset:-2px}
+.app-header .home-menu a:hover,.app-header .sign-out:hover,.app-header .language .pick:hover{background:var(--wash);color:var(--text)}
+.app-header .home-menu a:focus-visible,.app-header .sign-out:focus-visible,.app-header .language .pick:focus-within,.app-header .brand:focus-visible{outline:2px solid var(--bright);outline-offset:-2px}
 .app-header .home-menu a[aria-current="page"]{background:transparent;color:var(--text)}
 .app-header .home-menu a[aria-current="page"]::after{content:"";position:absolute;inset:auto .5rem 0;height:3px;border-radius:3px 3px 0 0;background:var(--accent)}
 .app-header .home-menu a[aria-current="page"] .menu-icon{color:var(--accent)}
 .app-header .menu-icon{display:block;flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.app-header form{display:flex;align-items:center;margin:0 0 0 auto;flex:none}
+.app-header form{display:flex;align-items:center;margin:0;flex:none}
+.app-header .language{margin-left:auto}
+.language .short{display:none}
+.language .pick{position:relative}.language .now{display:inline-flex;align-items:center;gap:.4rem}
+.language .arrow{width:.4rem;height:.4rem;margin-top:-.2rem;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg)}
+.language select{position:absolute;inset:0;width:100%;min-width:0;height:100%;min-height:0;margin:0;padding:0;border:0;opacity:0;font-size:1rem;cursor:pointer}
+.language option{background:#0f2733;color:#fff}
 /* The desk's tabs had their own logo; the header already shows it. */
 .app-header ~ #app .app-nav > .brand{display:none}
 /* The desk's own strip: which workspace, whether it is saved, and the Pit TV. Reload and draft appear only when needed. */
@@ -34,17 +40,21 @@
 .workspace-sync button:hover,.workspace-sync a.workspace-tool:hover{border-color:var(--bright);color:var(--bright)}
 .workspace-sync button:focus-visible,.workspace-sync a.workspace-tool:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .workspace-sync .menu-icon{display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-@media(max-width:960px){.app-header .bar{gap:.75rem}.app-header .home-menu a,.app-header .home-menu span,.app-header .sign-out{padding:0 .55rem;font-size:.9rem}}
+@media(max-width:960px){.app-header .bar{gap:.75rem}.app-header .home-menu a,.app-header .home-menu span,.app-header .sign-out,.app-header .language .pick{padding:0 .55rem;font-size:.9rem}}
 /* Phones: everything on one row. Logo, icon tabs with their names below, and Sign out as an icon. */
 @media(max-width:720px){
   .app-header{padding:0 .75rem}
   .app-header .bar{gap:.5rem}
+  .app-header .brand{justify-content:center;min-width:2.75rem}
   .app-header .brand img{width:2.25rem;height:2.25rem}
   .app-header .brand span,.app-header .sign-out span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .app-header .home-menu{flex:1;justify-content:space-evenly;gap:0}
-  .app-header .home-menu a,.app-header .home-menu span{flex:1 1 auto;max-width:6rem;flex-direction:column;justify-content:flex-start;gap:.25rem;padding:.6rem .15rem .3rem;font-size:.72rem;line-height:1.05;text-align:center}
+  .app-header .home-menu a,.app-header .home-menu span{flex:1 1 auto;max-width:6rem;flex-direction:column;justify-content:flex-start;gap:.25rem;padding:.6rem .15rem .3rem;font-size:.75rem;line-height:1.05;text-align:center}
   .app-header .home-menu .menu-icon{width:20px;height:20px}
   .app-header .sign-out{justify-content:center;width:2.75rem;padding:0}
+  .app-header .bar{gap:.25rem}
+  .language .long{display:none}.language .short{display:inline}
+  .app-header .language .pick{flex-direction:column;justify-content:center;gap:.2rem;width:2.75rem;padding:0;font-size:.75rem;line-height:1.05}
   .workspace-sync{padding:.35rem .75rem;gap:.35rem .6rem;font-size:.95rem}
   .workspace-info{flex-direction:column;align-items:flex-start;gap:.15rem}
   .workspace-info:has([data-state="problem"]){flex:1 0 100%}

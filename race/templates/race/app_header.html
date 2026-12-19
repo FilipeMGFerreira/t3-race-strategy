@@ -2,6 +2,7 @@
 <div class="bar">
 <a class="brand" href="{{ home_url }}"><img src="{% url 'logo' %}" alt="" width="40" height="40"><span>T3 Racing</span></a>
 {% include "race/home_menu.html" %}
+{% include "race/language_switch.html" %}
 {% if request.user.is_authenticated %}
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="sign-out" type="submit" title="Sign out">{% include "race/action_icon.html" with icon="sign-out" %}<span>Sign out</span></button></form>
 {% endif %}

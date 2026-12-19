@@ -1,8 +1,8 @@
 from django.urls import reverse
 
-from .models import Membership, Workspace
+from .models import Workspace
 from .themes import theme_css
-from .views import driver_home_url, profile_for
+from .views import driver_home_url, driver_membership, profile_for
 
 
 def workspace_theme(request):
@@ -13,9 +13,15 @@ def workspace_theme(request):
     return Workspace.objects.filter(pk=workspace_id).values_list("theme", flat=True).first() or ""
 
 
+def take_flash(request):
+    session = getattr(request, "session", None)
+    return session.pop("flash", "") if session is not None else ""
+
+
 def home_menu(request):
     user = getattr(request, "user", None)
-    shared = {"theme": workspace_theme(request), "theme_style": theme_css()}
+    # Called only by a page that shows it, so a background request does not use it up.
+    shared = {"theme": workspace_theme(request), "theme_style": theme_css(), "flash": lambda: take_flash(request)}
     if not getattr(user, "is_authenticated", False):
         return {"home_menu": [], "home_url": reverse("workspaces"), **shared}
     match = getattr(request, "resolver_match", None)
@@ -44,7 +50,7 @@ def home_menu(request):
 def driver_menu_item(user, perms, url_name):
     if not perms.can_driver_area:
         return None
-    member = Membership.objects.filter(user=user).only("workspace_id").first()
+    member = driver_membership(user)
     if member is None:
         return {"label": "Driver area", "icon": "driver", "url": "", "current": False}
     return {

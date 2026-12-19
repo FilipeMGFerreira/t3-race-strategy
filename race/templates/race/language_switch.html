@@ -1,0 +1,14 @@
+{% load i18n %}{% get_current_language as language %}<form class="language" method="post" action="{% url 'set_language' %}" translate="no">{% csrf_token %}
+<input type="hidden" name="next" value="{{ request.get_full_path }}">
+{# The list lies, unseen, over its own label, so phones can show "PT" and still list full names. #}
+<span class="pick">{% include "race/language_icon.html" %}<span class="now" aria-hidden="true"><span class="long">{% if language == "pt" %}Português{% else %}English{% endif %}</span><span class="short">{% if language == "pt" %}PT{% else %}EN{% endif %}</span><span class="arrow"></span></span>
+<select name="language" autocomplete="off" aria-label="{% if language == 'pt' %}Idioma{% else %}Language{% endif %}" title="{% if language == 'pt' %}Idioma{% else %}Language{% endif %}">
+<option value="en" lang="en"{% if language != "pt" %} selected{% endif %}>English</option>
+<option value="pt" lang="pt"{% if language == "pt" %} selected{% endif %}>Português</option>
+</select></span>
+<script>(form => form.elements.language.addEventListener("change", () => {
+  form.action = form.action.split("#")[0] + location.hash; // Keeps the desk tab that is open.
+  form.submit();
+  form.reset(); // Still right if the browser asks about unsaved changes and the person stays.
+}))(document.currentScript.parentElement);</script>
+</form>

@@ -63,7 +63,7 @@ class TelegramTests(TestCase):
         Profile.ensure(self.guest, Profile.Role.GUEST)
         self.space = Workspace.objects.create(name="T3", source="simulation")
         for user in (self.engineer, self.guest):
-            Membership.objects.create(workspace=self.space, user=user)
+            Membership.join(workspace=self.space, user=user)
         self.client.force_login(self.engineer)
         self.url = reverse("telegram", args=[self.space.pk])
         self.settings_url = reverse("telegram_settings", args=[self.space.pk])
@@ -242,7 +242,7 @@ class TelegramTests(TestCase):
         self.assertEqual(problems, ["Could not look for new channels. offline"])
         self.client.post(self.settings_url, {"action": "save", "channel": "@t3_pub", "scope": "ours", "enabled": "on"})
         other = Workspace.objects.create(name="Other", source="simulation")
-        Membership.objects.create(workspace=other, user=self.engineer)
+        Membership.join(workspace=other, user=self.engineer)
         page = self.client.get(reverse("telegram_settings", args=[other.pk]))
         self.assertNotContains(page, "t3_pub")  # Already used by a workspace.
         self.assertContains(page, 'value="-1001"')
@@ -496,7 +496,7 @@ class TelegramTests(TestCase):
         outsider = get_user_model().objects.create_user("outsider")
         Profile.ensure(driver_user, Profile.Role.DRIVER)
         Profile.ensure(outsider, Profile.Role.ENGINEER)
-        Membership.objects.create(workspace=self.space, user=driver_user, driver_name="Driver 1")
+        Membership.join(workspace=self.space, user=driver_user, driver_name="Driver 1")
         for user in (self.guest, driver_user, outsider):
             other = Client()
             other.force_login(user)
@@ -518,7 +518,7 @@ class TelegramTests(TestCase):
         for name in ("ana", "rui"):
             user = get_user_model().objects.create_user(name)
             Profile.ensure(user, Profile.Role.DRIVER)
-            Membership.objects.create(workspace=self.space, user=user, driver_name=name)
+            Membership.join(workspace=self.space, user=user, driver_name=name)
             client = Client()
             client.force_login(user)
             drivers.append(client)
@@ -550,7 +550,7 @@ class TelegramTests(TestCase):
             user = get_user_model().objects.create_user(name)
             Profile.ensure(user, Profile.Role.DRIVER, display_name="" if name == "rui" else "Ana Sá")
             if name != "other":
-                Membership.objects.create(workspace=self.space, user=user, driver_name=name)
+                Membership.join(workspace=self.space, user=user, driver_name=name)
             people[name] = user, Client()
             people[name][1].force_login(user)
         (ana, ana_client), (_, rui_client) = people["ana"], people["rui"]
@@ -581,7 +581,7 @@ class TelegramTests(TestCase):
         for name in ("ana", "rui"):
             user = get_user_model().objects.create_user(name)
             Profile.ensure(user, Profile.Role.DRIVER)
-            Membership.objects.create(workspace=self.space, user=user, driver_name=name)
+            Membership.join(workspace=self.space, user=user, driver_name=name)
             people[name] = user
         form = {"action": "message", "text": "Box now\n\nSoft tyres"}
         for language, to, nonce, line in (

@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import secrets
 from datetime import timedelta
 
@@ -19,12 +20,13 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import get_random_string, salted_hmac
+from django.utils.html import escape
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .feeds import replay_snapshot
 from .forms import (
-    AccountDetailsForm, AccountRoleForm, AddByRoleForm, AddDriverForm, AdminPasswordForm, BotTokenForm,
+    AccountDetailsForm, AddByRoleForm, AddDriverForm, AdminPasswordForm, BotTokenForm,
     CreateAccountForm, InvitationForm, RoleAccessForm, TeamMessageForm, TelegramChannelForm, WorkspaceForm,
 )
 from .models import (
@@ -89,25 +91,28 @@ class SignIn(LoginView):
 
 
 def profile_for(user):
-    profile, _ = Profile.objects.get_or_create(user=user, defaults={"role": Profile.Role.GUEST})
-    return profile
+    return Profile.ensure(user)
 
 
-def account_role(user):
-    return profile_for(user).role
+def account_roles(user):
+    return profile_for(user).role_values
 
 
 def role_permissions(user):
     return profile_for(user).permissions()
 
 
+def driver_membership(user):
+    """The car this person drives, if any."""
+    return Membership.objects.filter(user=user, roles__can_driver_area=True).order_by("pk").first()
+
+
 def driver_home_url(user):
-    if not role_permissions(user).can_driver_area:
+    """The driver area, for someone who only drives. Anyone who also edits or administers starts at the list."""
+    if any((role.can_edit or role.can_admin) and not role.can_driver_area for role in profile_for(user).roles.all()):
         return ""
-    member = Membership.objects.filter(user=user).only("workspace_id").first()
-    if member is None:
-        return ""
-    return reverse("driver", args=[member.workspace_id])
+    member = driver_membership(user)
+    return reverse("driver", args=[member.workspace_id]) if member else ""
 
 
 def driver_weight_label(space, name):
@@ -149,15 +154,20 @@ def greeting_for(person, name):
 
 
 class Access:
+    """What one person may do on one car: their tasks there, plus an admin's role, which covers every car."""
+
     def __init__(self, workspace, profile, membership):
         self.workspace = workspace
         self.profile = profile
-        self.role = profile.role
-        self.perms = profile.permissions()
+        held = {role.role: role for role in profile.roles.all() if role.can_admin}
+        if membership:
+            held.update((role.role, role) for role in membership.roles.all())
+        self.roles = [role for role in Profile.Role.values if role in held]
+        self.perms = RoleAccess.combined(held.values())
         self.membership = membership
         self.driver_name = membership.driver_name if membership else ""
         self.can_edit = self.perms.can_edit
-        self.can_manage = self.perms.can_manage and (self.perms.can_admin or membership is not None)
+        self.can_manage = self.perms.can_manage
         self.can_view_desk = self.perms.can_view_desk
         self.can_view_pit = self.perms.can_view_pit
         self.can_driver_area = self.perms.can_driver_area
@@ -181,12 +191,8 @@ def can_create_workspace(user):
 
 
 def can_manage_workspace(user, space):
-    perms = role_permissions(user)
-    if not perms.can_manage:
-        return False
-    if perms.can_admin:
-        return True
-    return Membership.objects.filter(user=user, workspace=space).exists()
+    member = Membership.objects.filter(user=user, workspace=space).first()
+    return Access(space, profile_for(user), member).can_manage
 
 
 def workspace_from_post(request):
@@ -225,33 +231,19 @@ def roster_names(workspace):
     return names
 
 
-def unassigned_drivers():
-    attached = Membership.objects.values("user_id")
-    return User.objects.filter(profile__role=Profile.Role.DRIVER).exclude(pk__in=attached).order_by("username")
+def accounts_available_for(workspace, role):
+    """Accounts with this role that can still take it on this car. They may already do something else there."""
+    taken = Membership.objects.filter(roles__role=role)
+    if role != Profile.Role.DRIVER:  # A driver drives one car only.
+        taken = taken.filter(workspace=workspace)
+    return (User.objects.filter(profile__roles__role=role).exclude(pk__in=taken.values("user_id"))
+            .select_related("profile").order_by("username"))
 
 
-def accounts_available_for(workspace, role=None):
-    on_this = Membership.objects.filter(workspace=workspace).values("user_id")
-    taken_drivers = Membership.objects.filter(user__profile__role=Profile.Role.DRIVER).values("user_id")
-    roles = {role} if role else {
-        Profile.Role.ENGINEER, Profile.Role.DRIVER, Profile.Role.GUEST,
-    }
-    return (
-        User.objects.filter(profile__role__in=roles)
-        .exclude(pk__in=on_this)
-        .exclude(profile__role=Profile.Role.DRIVER, pk__in=taken_drivers)
-        .select_related("profile")
-        .order_by("username")
-    )
-
-
-def add_member(workspace, user, driver_name=""):
-    role = account_role(user)
+def add_member(workspace, user, role, driver_name=""):
     if role == Profile.Role.DRIVER:
         return assign_driver(workspace, user, driver_name)
-    if role not in {Profile.Role.ENGINEER, Profile.Role.GUEST}:
-        return "Choose an engineer, driver, or guest account."
-    Membership.objects.get_or_create(workspace=workspace, user=user)
+    Membership.join(workspace, user, [role])
     return ""
 
 
@@ -266,29 +258,26 @@ def assign_driver(workspace, user, driver_name):
             profile = Profile.objects.select_for_update().get(user=user)
         except Profile.DoesNotExist:
             return "Choose a driver account."
-        if profile.role != Profile.Role.DRIVER:
+        if Profile.Role.DRIVER not in profile.role_values:
             return "Choose a driver account."
         list(Membership.objects.select_for_update().filter(user=user))
-        if Membership.objects.filter(user=user).exclude(workspace=workspace).exists():
+        driving = Membership.objects.filter(user=user, roles__role=Profile.Role.DRIVER)
+        if driving.exclude(workspace=workspace).exists():
             return "This driver already belongs to a workspace."
         if Membership.objects.filter(workspace=workspace, driver_name=name).exclude(user=user).exists():
             return "That roster name is already used on this car."
-        member, _ = Membership.objects.get_or_create(workspace=workspace, user=user)
-        member.driver_name = name
-        member.save(update_fields=["driver_name"])
+        Membership.join(workspace, user, [Profile.Role.DRIVER], driver_name=name)
     return ""
 
 
-def set_account_role(user, role):
-    if role not in Profile.Role.values:
-        return "Choose a role."
+def set_account_roles(user, roles):
     with transaction.atomic():
         profile = profile_for(user)
         profile = Profile.objects.select_for_update().get(pk=profile.pk)
-        if role == Profile.Role.DRIVER and Membership.objects.filter(user=user).count() > 1:
+        # With another role as well, the person keeps the other cars in that role.
+        if set(roles) == {Profile.Role.DRIVER} and Membership.objects.filter(user=user).count() > 1:
             return "A driver can belong to only one workspace. Remove the extra workspaces first."
-        profile.role = role
-        profile.save(update_fields=["role"])
+        profile.set_roles(roles)
     return ""
 
 
@@ -305,7 +294,7 @@ def save_role_access(cleaned):
     if role == Profile.Role.ADMIN and not access.can_admin:
         return "The Admin role must keep Admin access."
     if not access.can_admin and not RoleAccess.objects.filter(can_admin=True).exclude(pk=access.pk).exists():
-        if not Profile.objects.filter(role=Profile.Role.ADMIN).exists():
+        if not Profile.objects.filter(roles__role=Profile.Role.ADMIN).exists():
             return "Keep Admin access on at least one role."
     access.save(update_fields=list(RoleAccess.PERMISSION_FIELDS))
     return ""
@@ -314,8 +303,8 @@ def save_role_access(cleaned):
 def delete_account(actor, target):
     if target.pk == actor.pk:
         return "You cannot delete the account you are signed in with."
-    if (account_role(target) == Profile.Role.ADMIN
-            and not Profile.objects.filter(role=Profile.Role.ADMIN).exclude(user=target).exists()):
+    if (Profile.Role.ADMIN in account_roles(target)
+            and not Profile.objects.filter(roles__role=Profile.Role.ADMIN).exclude(user=target).exists()):
         return "Keep at least one admin."
     profile = Profile.objects.filter(user=target).first()
     if profile and profile.avatar:
@@ -336,7 +325,6 @@ def workspaces(request):
         home = driver_home_url(request.user)
         if home:
             return redirect(home)
-    role = account_role(request.user)
     creating = can_create_workspace(request.user)
     action = request.POST.get("action", "create") if request.method == "POST" else ""
     form = WorkspaceForm(request.POST if action == "create" and creating else None)
@@ -348,6 +336,7 @@ def workspaces(request):
         if not can_manage_workspace(request.user, space):
             return HttpResponseForbidden("You cannot delete this workspace.")
         space.delete()
+        flash(request, f"{space.name} deleted.")
         return redirect("workspaces")
     if action == "update":
         space = workspace_from_post(request)
@@ -360,6 +349,7 @@ def workspaces(request):
             with transaction.atomic():
                 space = edit_form.save()
                 sync_team_number(space, request.user)
+            flash(request, f"{space.name} saved.")
             return redirect("workspaces")
     elif request.method == "POST":
         if not creating:
@@ -367,7 +357,8 @@ def workspaces(request):
         if form.is_valid():
             with transaction.atomic():
                 space = form.save()
-                Membership.objects.create(workspace=space, user=request.user)
+                Membership.join(space, request.user, [
+                    role.role for role in profile_for(request.user).roles.all() if role.can_create])
                 Section.objects.create(workspace=space, key="portimao-team-number-v1",
                                        value=str(space.car_number), updated_by=request.user)
             return redirect("dashboard", workspace_id=space.pk)
@@ -375,12 +366,14 @@ def workspaces(request):
     perms = profile.permissions()
     entries = []
     if perms.can_admin:
-        own = {member.workspace_id: member for member in Membership.objects.filter(user=request.user)}
+        own = {member.workspace_id: member for member in
+               Membership.objects.filter(user=request.user).prefetch_related("roles")}
         spaces = Workspace.objects.select_related("telegram").order_by("name")
         for space in spaces:
             entries.append(workspace_entry(space, own.get(space.pk), profile))
     else:
-        memberships = Membership.objects.filter(user=request.user).select_related("workspace__telegram").order_by("workspace__name")
+        memberships = (Membership.objects.filter(user=request.user).select_related("workspace__telegram")
+                       .prefetch_related("roles").order_by("workspace__name"))
         entries = [workspace_entry(member.workspace, member, profile) for member in memberships]
     empty = (
         "An engineer still has to attach you to a car."
@@ -389,8 +382,8 @@ def workspaces(request):
     return render(request, "race/workspaces.html", {
         "entries": entries, "form": form, "edit_form": edit_form, "can_create": creating, "empty_message": empty,
         "can_delete": any(entry["can_manage"] for entry in entries),
-        "role_label": Profile.Role(role).label, "is_admin": perms.can_admin,
-        "is_driver": perms.can_driver_area,
+        "role_labels": profile.role_labels, "is_admin": perms.can_admin,
+        "is_driver": perms.can_driver_area and not perms.can_edit,
         "is_guest": not perms.can_edit and not perms.can_driver_area and perms.can_view_desk,
     })
 
@@ -402,7 +395,7 @@ def driver_card(user, roster):
 
 def attached_drivers(space):
     """The car's drivers for its card: photo or initial, account name, and roster name."""
-    members = (Membership.objects.filter(workspace=space, user__profile__role=Profile.Role.DRIVER)
+    members = (Membership.objects.filter(workspace=space, roles__role=Profile.Role.DRIVER)
                .exclude(driver_name="").select_related("user__profile").order_by("driver_name"))
     return [driver_card(member.user, member.driver_name) for member in members]
 
@@ -414,14 +407,12 @@ def driver_photos(space):
 
 
 def workspace_entry(space, member, profile):
-    perms = profile.permissions()
-    can_driver = perms.can_driver_area
-    can_manage = perms.can_manage and (perms.can_admin or member is not None)
-    driver_name = member.driver_name if member else ""
-    sees_drivers = not can_driver and (perms.can_edit or can_manage)
+    gate = Access(space, profile, member)
+    driver_name = gate.driver_name
+    sees_drivers = gate.can_edit or gate.can_manage
     if sees_drivers:
         drivers = attached_drivers(space)
-    elif can_driver and driver_name:
+    elif gate.can_driver_area and driver_name:
         drivers = [driver_card(profile.user, driver_name)]
     else:
         drivers = []
@@ -433,10 +424,10 @@ def workspace_entry(space, member, profile):
         "desk_url": reverse("dashboard", args=[space.pk]),
         "telegram_url": space.telegram.subscribe_url if hasattr(space, "telegram") else "",
         "telegram_nudge": hasattr(space, "telegram") and space.telegram.nudges(profile.user),
-        "show_desk": perms.can_view_desk,
-        "show_pit": perms.can_view_pit,
-        "can_edit": perms.can_edit,
-        "can_manage": can_manage,
+        "show_desk": gate.can_view_desk,
+        "show_pit": gate.can_view_pit,
+        "can_edit": gate.can_edit,
+        "can_manage": gate.can_manage,
     }
 
 
@@ -454,7 +445,7 @@ def boot_payload(request, gate):
         driver_url = reverse("driver", args=[space.pk])
     admin_url = reverse("accounts") if gate.perms.can_admin else ""
     return dict(
-        id=str(space.id), user=request.user.pk, role=gate.role, canEdit=gate.can_edit,
+        id=str(space.id), user=request.user.pk, roles=gate.roles, canEdit=gate.can_edit,
         name=space.name, epoch=space.started_at.isoformat(), driverUrl=driver_url, adminUrl=admin_url,
         boardUrl=reverse("board", args=[space.pk]) if gate.can_view_pit else "",
         messageUrl=reverse("telegram", args=[space.pk]) + "#message"
@@ -476,7 +467,9 @@ def dashboard(request, workspace_id):
         boot["source"]["viewer"] = "https://livetiming.getraceresults.com/demo#screen-results"
     script = f"<script>window.t3Workspace={script_json(boot)};\n{STORAGE_SCRIPT}</script>"
     page = with_app_header(request, paint_dashboard(DASHBOARD, gate.workspace.theme))
-    return HttpResponse(page.replace("<title>", script + "<title>", 1))
+    head = render_to_string("race/site_head.html", request=request)
+    title = f"<title>{escape(gate.workspace.name)} · Race strategy · T3 Racing</title>"
+    return HttpResponse(re.sub("<title>.*?</title>", lambda _: head + script + title, page, count=1))
 
 
 @login_required
@@ -487,7 +480,7 @@ def board(request, workspace_id):
         raise Http404
     space = gate.workspace
     boot = dict(
-        id=str(space.id), name=space.name, role=gate.role, canEdit=gate.can_edit, source=space.source,
+        id=str(space.id), name=space.name, roles=gate.roles, canEdit=gate.can_edit, source=space.source,
         car=space.car_number,
         timingUrl=reverse("timing", args=[space.pk]), stateUrl=reverse("state", args=[space.pk]),
         dashboardUrl=reverse("dashboard", args=[space.pk]) if gate.can_view_desk else "",
@@ -699,9 +692,8 @@ def person_name(user):
 
 
 def workspace_drivers(space):
-    roles = RoleAccess.objects.filter(can_driver_area=True).values("role")
-    return list(User.objects.filter(membership__workspace=space, profile__role__in=roles)
-                .select_related("profile").order_by("username"))
+    return list(User.objects.filter(membership__workspace=space, membership__roles__can_driver_area=True)
+                .distinct().select_related("profile").order_by("username"))
 
 
 def send_reminder(request, channel, drivers):
@@ -776,10 +768,13 @@ def invite(request, workspace_id):
     link = None
     if request.method == "POST" and form.is_valid():
         token = secrets.token_urlsafe(32)
-        Invitation.objects.create(workspace=gate.workspace, digest=invite_digest(token),
-                                  role=form.cleaned_data["role"], expires_at=timezone.now()+timedelta(days=2))
+        with transaction.atomic():
+            invitation = Invitation.objects.create(workspace=gate.workspace, digest=invite_digest(token),
+                                                   expires_at=timezone.now()+timedelta(days=2))
+            invitation.roles.set(RoleAccess.for_roles(form.cleaned_data["roles"]))
         link = request.build_absolute_uri(reverse("accept", args=[token]))
-    return render(request, "race/invite.html", {"form": form, "link": link, "space": gate.workspace})
+    return render(request, "race/invite.html", {"form": form, "link": link, "space": gate.workspace,
+                                                "for_driver": bool(link) and Profile.Role.DRIVER in form.cleaned_data["roles"]})
 
 
 def open_invitation(token):
@@ -789,12 +784,24 @@ def open_invitation(token):
                              digest=invite_digest(token), claimed_at=None, expires_at__gt=timezone.now())
 
 
+def invite_tasks(invitation, user=None):
+    """The roles an invite gives on its car. Driving is left out: an engineer adds that with a roster name.
+
+    An existing account never gains a role from an invite. With none of the invited ones, it joins with its own.
+    """
+    invited = invitation.role_values - {Profile.Role.DRIVER}
+    if user is None or not invited:
+        return invited
+    own = account_roles(user) - {Profile.Role.DRIVER}
+    return invited & own or own
+
+
 def invite_block(request, invitation):
     if not request.user.is_authenticated:
         return ""
-    if invitation.role == Profile.Role.DRIVER:
+    if not invite_tasks(invitation):
         return "This invite creates a new driver account. Sign out to use it."
-    if account_role(request.user) == Profile.Role.DRIVER:
+    if not invite_tasks(invitation, request.user):
         return "A driver is attached to a car by an engineer. This invite will not change your account."
     return ""
 
@@ -805,6 +812,7 @@ def accept(request, token):
     invitation = open_invitation(token)
     blocked = invite_block(request, invitation)
     signed_in = request.user.is_authenticated
+    tasks = invite_tasks(invitation, request.user if signed_in else None)
     form = None if signed_in or blocked else UserCreationForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and not blocked and (signed_in or form.is_valid()):
         with transaction.atomic():
@@ -815,16 +823,18 @@ def accept(request, token):
                 user = request.user
             else:
                 user = form.save()
-                Profile.objects.create(user=user, role=invitation.role)
-            if account_role(user) != Profile.Role.DRIVER and invitation.role != Profile.Role.DRIVER:
-                Membership.objects.get_or_create(workspace=invitation.workspace, user=user)
+                Profile.ensure(user, *invitation.role_values)
+            if tasks:
+                Membership.join(invitation.workspace, user, tasks)
         if not signed_in:
             login(request, user)
-        if invitation.role == Profile.Role.DRIVER:
+        if not tasks:
             return redirect("workspaces")
         return redirect("dashboard", workspace_id=invitation.workspace_id)
     return render(request, "race/accept.html", {
         "invitation": invitation, "form": form, "blocked": blocked, "theme": invitation.workspace.theme,
+        "joins": [label for value, label in Profile.Role.choices if value in tasks],
+        "for_driver": not signed_in and Profile.Role.DRIVER in invitation.role_values,
     })
 
 
@@ -853,75 +863,74 @@ def members(request, workspace_id):
     if not gate.can_manage:
         raise Http404
     space = gate.workspace
-    engineer_form, engineers_available = member_add_form(request, space, Profile.Role.ENGINEER, "add-engineer")
-    driver_form, drivers_available = member_add_form(request, space, Profile.Role.DRIVER, "add-driver")
-    guest_form, guests_available = member_add_form(request, space, Profile.Role.GUEST, "add-guest")
+    add_actions = {"add-engineer": Profile.Role.ENGINEER, "add-driver": Profile.Role.DRIVER,
+                   "add-guest": Profile.Role.GUEST}
+    add_forms = {name: member_add_form(request, space, role, name) for name, role in add_actions.items()}
     notice = ""
     if request.method == "POST":
         action = request.POST.get("action")
-        if action == "add-engineer" and engineer_form.is_valid():
-            notice = add_member(space, engineer_form.cleaned_data["user"])
+        if action in add_actions and add_forms[action][0].is_valid():
+            values = add_forms[action][0].cleaned_data
+            notice = add_member(space, values["user"], add_actions[action], values.get("driver_name", ""))
             if not notice:
+                flash(request, f"{values['user']} added to {space.name}.")
                 return redirect("members", workspace_id=space.pk)
-            engineer_form, engineers_available = member_add_form(request, space, Profile.Role.ENGINEER, "add-engineer")
-        elif action == "add-driver" and driver_form.is_valid():
-            notice = add_member(
-                space, driver_form.cleaned_data["user"], driver_form.cleaned_data.get("driver_name", ""),
-            )
-            if not notice:
-                return redirect("members", workspace_id=space.pk)
-            driver_form, drivers_available = member_add_form(request, space, Profile.Role.DRIVER, "add-driver")
-        elif action == "add-guest" and guest_form.is_valid():
-            notice = add_member(space, guest_form.cleaned_data["user"])
-            if not notice:
-                return redirect("members", workspace_id=space.pk)
-            guest_form, guests_available = member_add_form(request, space, Profile.Role.GUEST, "add-guest")
         elif action == "rename":
             member = get_object_or_404(Membership, pk=request.POST.get("membership"), workspace=space)
             notice = assign_driver(space, member.user, request.POST.get("driver_name", ""))
             if not notice:
+                flash(request, "Roster name saved.")
                 return redirect("members", workspace_id=space.pk)
         elif action == "remove":
             member = get_object_or_404(
                 Membership.objects.select_related("user__profile"), pk=request.POST.get("membership"), workspace=space
             )
-            if account_role(member.user) not in {
-                Profile.Role.ENGINEER, Profile.Role.DRIVER, Profile.Role.GUEST,
-            }:
+            tasks = member.role_values
+            chosen = request.POST.get("role")
+            if not tasks & set(add_actions.values()) or (chosen and chosen not in tasks & set(add_actions.values())):
                 raise Http404
-            member.delete()
+            if chosen and len(tasks) > 1:
+                member.set_roles(tasks - {chosen})
+                flash(request, f"{member.user} is still on {space.name} with another role.")
+            else:
+                member.delete()
+                flash(request, f"{member.user} removed from {space.name}.")
             return redirect("members", workspace_id=space.pk)
     roster = roster_names(space)
     people = list(
-        Membership.objects.filter(workspace=space).select_related("user__profile").order_by("user__username")
+        Membership.objects.filter(workspace=space).select_related("user__profile")
+        .prefetch_related("roles").order_by("user__username")
     )
     groups = [
         {
-            "key": "engineers", "title": "Engineers", "icon": "engineer",
+            "key": "engineers", "role": Profile.Role.ENGINEER, "title": "Engineers", "icon": "engineer",
             "blurb": "Edit strategy and manage this car.",
-            "people": [person for person in people if person.user.profile.role == Profile.Role.ENGINEER],
-            "form": engineer_form, "action": "add-engineer", "button": "Add engineer",
-            "can_add": engineers_available.exists(),
+            "action": "add-engineer", "button": "Add engineer",
             "empty_add": "No free engineer accounts. Invite an engineer, or create one in Admin.",
         },
         {
-            "key": "drivers", "title": "Drivers", "icon": "driver",
+            "key": "drivers", "role": Profile.Role.DRIVER, "title": "Drivers", "icon": "driver",
             "blurb": "One car only. Needs a roster name for the driver area.",
-            "people": [person for person in people if person.user.profile.role == Profile.Role.DRIVER],
-            "form": driver_form, "action": "add-driver", "button": "Add driver",
-            "can_add": drivers_available.exists(),
-            "empty_add": "No free driver accounts. Invite a driver, then attach them here with a roster name.",
+            "action": "add-driver", "button": "Add driver",
+            "empty_add": "No free driver accounts. Invite a driver, or give an account the Driver role in Admin. Then attach them here with a roster name.",
             "needs_roster": True,
         },
         {
-            "key": "guests", "title": "Guests", "icon": "guest",
+            "key": "guests", "role": Profile.Role.GUEST, "title": "Guests", "icon": "guest",
             "blurb": "View the desk and Pit TV. Cannot edit.",
-            "people": [person for person in people if person.user.profile.role == Profile.Role.GUEST],
-            "form": guest_form, "action": "add-guest", "button": "Add guest",
-            "can_add": guests_available.exists(),
+            "action": "add-guest", "button": "Add guest",
             "empty_add": "No free guest accounts. Invite a guest, or create one in Admin.",
         },
     ]
+    for group in groups:
+        group["form"], available = add_forms[group["action"]]
+        group["can_add"] = available.exists()
+        # The same person is listed once for each thing they do on this car.
+        group["people"] = [{
+            "pk": person.pk, "user": person.user, "driver_name": person.driver_name,
+            "card": account_row(person.user, []),
+            "others": [role.get_role_display() for role in person.held() if role.role != group["role"]],
+        } for person in people if group["role"] in person.role_values]
     return render(request, "race/members.html", {
         "space": space, "notice": notice, "roster": roster, "groups": groups,
     })
@@ -929,7 +938,6 @@ def members(request, workspace_id):
 
 ADMIN_GOALS = {
     "users": "Users",
-    "roles": "Roles",
     "access": "Access",
     "passwords": "Passwords",
     "memberships": "Memberships",
@@ -963,11 +971,17 @@ def save_account_details(user, cleaned):
     profile.save()
 
 
+def details_form_for(user):
+    profile = profile_for(user)
+    return AccountDetailsForm(initial={
+        "display_name": profile.display_name, "email": user.email, "roles": list(profile.role_values)})
+
+
 def account_row(person, memberships):
     profile = profile_for(person)
     visible_name = profile.display_name.strip()
     return {
-        "user": person, "role": profile.role, "role_label": Profile.Role(profile.role).label,
+        "user": person, "role_labels": profile.role_labels,
         "memberships": memberships, "display_name": visible_name,
         "initials": (visible_name or person.get_username())[:1].upper(),
         "avatar_url": reverse("account_avatar", args=[person.pk]) if profile.avatar else "",
@@ -1023,9 +1037,9 @@ def accounts(request):
     selected = None
     goal = "users"
     if request.method == "POST":
-        action = request.POST.get("action") or ("role" if "role" in request.POST else "")
+        action = request.POST.get("action", "")
         goal = request.POST.get("goal") or {
-            "create": "add", "role": "roles", "access": "access", "password": "passwords",
+            "create": "add", "access": "access", "password": "passwords",
             "save-bot": "telegram", "remove-bot": "telegram", "detach": "memberships", "delete": "delete", "details": "details",
         }.get(action, "users")
         if goal == "new":
@@ -1036,33 +1050,29 @@ def accounts(request):
             selected = get_object_or_404(User, pk=request.POST.get("user"))
             details_form = AccountDetailsForm(request.POST, request.FILES)
             if details_form.is_valid():
-                save_account_details(selected, details_form.cleaned_data)
-                return redirect(f"{reverse('accounts')}?goal=details&user={selected.pk}")
-            notice = form_notice(details_form)
+                roles = details_form.cleaned_data["roles"]
+                if selected.pk == request.user.pk and Profile.Role.ADMIN not in roles:
+                    notice = "Keep your own account as admin so you can still open this panel."
+                else:
+                    notice = set_account_roles(selected, roles)
+                if not notice:
+                    save_account_details(selected, details_form.cleaned_data)
+                    flash(request, "Details saved.")
+                    return redirect(f"{reverse('accounts')}?goal=details&user={selected.pk}")
+            else:
+                notice = form_notice(details_form)
         elif action == "create":
             create_form = CreateAccountForm(request.POST)
             goal = "add"
             if create_form.is_valid():
-                create_form.save()
+                flash(request, f"Account {create_form.save()} created.")
                 return accounts_target("users")
-        elif action == "role":
-            form = AccountRoleForm(request.POST)
-            form.fields["user"].queryset = User.objects.all()
-            if form.is_valid():
-                target = form.cleaned_data["user"]
-                if target.pk == request.user.pk and form.cleaned_data["role"] != Profile.Role.ADMIN:
-                    notice = "Keep your own account as admin so you can still open this panel."
-                else:
-                    notice = set_account_role(target, form.cleaned_data["role"])
-                    if not notice:
-                        return accounts_target("roles")
-            else:
-                notice = form_notice(form)
         elif action == "access":
             form = RoleAccessForm(request.POST)
             if form.is_valid():
                 notice = save_role_access(form.cleaned_data)
                 if not notice:
+                    flash(request, f"Access saved for {Profile.Role(form.cleaned_data['role']).label.lower()}.")
                     return accounts_target("access")
             else:
                 notice = form_notice(form)
@@ -1073,28 +1083,32 @@ def accounts(request):
                 target = form.cleaned_data["user"]
                 target.set_password(form.cleaned_data["password1"])
                 target.save(update_fields=["password"])
+                flash(request, f"New password set for {target}.")
                 return accounts_target("passwords")
             notice = form_notice(form)
         elif action == "save-bot":
             notice = save_bot_token(request.POST)
             if not notice:
+                flash(request, "Bot token saved.")
                 return accounts_target("telegram")
         elif action == "remove-bot":
             TelegramBot.objects.filter(pk=1).update(sealed_token="", username="")
+            flash(request, "Bot token removed.")
             return accounts_target("telegram")
         elif action == "detach":
-            get_object_or_404(Membership, pk=request.POST.get("membership")).delete()
+            member = get_object_or_404(Membership.objects.select_related("user", "workspace"), pk=request.POST.get("membership"))
+            member.delete()
+            flash(request, f"{member.user} removed from {member.workspace.name}.")
             return accounts_target("memberships")
         elif action == "delete":
             selected = get_object_or_404(User, pk=request.POST.get("user"))
+            name = selected.get_username()
             notice = delete_account(request.user, selected)
             if not notice:
+                flash(request, f"Account {name} deleted.")
                 return accounts_target("users")
             goal = "details"
-            profile = profile_for(selected)
-            details_form = AccountDetailsForm(initial={
-                "display_name": profile.display_name, "email": selected.email,
-            })
+            details_form = details_form_for(selected)
     else:
         goal = request.GET.get("goal", "users")
         if goal == "new" or request.GET.get("add") == "1":
@@ -1105,12 +1119,9 @@ def accounts(request):
             goal = "users"
         if goal == "details" and request.GET.get("user"):
             selected = get_object_or_404(User, pk=request.GET.get("user"))
-            profile = profile_for(selected)
-            details_form = AccountDetailsForm(initial={
-                "display_name": profile.display_name, "email": selected.email,
-            })
+            details_form = details_form_for(selected)
     grouped = {}
-    for member in Membership.objects.select_related("workspace").order_by("workspace__name"):
+    for member in Membership.objects.select_related("workspace").prefetch_related("roles").order_by("workspace__name"):
         grouped.setdefault(member.user_id, []).append(member)
     rows = [account_row(person, grouped.get(person.pk, [])) for person in User.objects.order_by("username")]
     selected_row = account_row(selected, grouped.get(selected.pk, [])) if selected else None
@@ -1150,6 +1161,33 @@ def brand_logo(request):
     response = FileResponse(logo.open("rb"), content_type="image/png")
     response["Cache-Control"] = "public, max-age=86400"
     return response
+
+
+@require_http_methods(["GET", "HEAD"])
+def site_icon(request, name):
+    """One of the icons listed in urls.py. They are public, for browser tabs and link previews."""
+    kind = "image/x-icon" if name.endswith(".ico") else "image/png"
+    response = FileResponse((BASE / "race" / "assets" / name).open("rb"), content_type=kind)
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
+@require_http_methods(["GET", "HEAD"])
+def site_manifest(request):
+    """What a phone uses when someone adds the app to the home screen."""
+    response = JsonResponse({
+        "name": "T3 Racing", "short_name": "T3 Racing", "start_url": "/", "scope": "/", "display": "standalone",
+        "background_color": "#07161d", "theme_color": "#0d2834",
+        "icons": [{"src": f"/icon-{size}.png", "sizes": f"{size}x{size}", "type": "image/png", "purpose": "any maskable"}
+                  for size in (192, 512)],
+    }, content_type="application/manifest+json")
+    response["Cache-Control"] = "public, max-age=86400"
+    return response
+
+
+def flash(request, text):
+    """One confirmation for the next page that extends race/base.html."""
+    request.session["flash"] = text
 
 
 def form_notice(form):

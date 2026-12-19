@@ -1,4 +1,6 @@
 import uuid
+from types import SimpleNamespace
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -24,7 +26,29 @@ class Workspace(models.Model):
     started_at = models.DateTimeField(default=timezone.now)
 
 
-class Profile(models.Model):
+class RoleHolder(models.Model):
+    """Something that carries one or more roles. What it allows is everything any of them allows."""
+
+    roles = models.ManyToManyField("race.RoleAccess")
+
+    class Meta:
+        abstract = True
+
+    def held(self):
+        """The roles in the order of the Role list."""
+        order = Profile.Role.values
+        return sorted(self.roles.all(), key=lambda access: order.index(access.role))
+
+    @property
+    def role_values(self):
+        return {access.role for access in self.roles.all()}
+
+    @property
+    def role_labels(self):
+        return [access.get_role_display() for access in self.held()]
+
+
+class Profile(RoleHolder):
     class Role(models.TextChoices):
         ADMIN = "admin", "Admin"
         ENGINEER = "engineer", "Engineer"
@@ -32,23 +56,31 @@ class Profile(models.Model):
         GUEST = "guest", "Guest (viewer)"
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
-    role = models.CharField(max_length=10, choices=Role.choices, default=Role.GUEST)
     display_name = models.CharField(max_length=80, blank=True)
     avatar = models.FileField(upload_to="avatars/", blank=True)
 
     def permissions(self):
-        return RoleAccess.for_role(self.role)
+        """What the account may do before any one car is considered."""
+        return RoleAccess.combined(self.roles.all())
+
+    def set_roles(self, roles):
+        """Replace the account's roles. On its cars it keeps only tasks it still has a role for."""
+        roles = set(roles)
+        self.roles.set(RoleAccess.for_roles(roles))
+        for member in Membership.objects.filter(user=self.user_id):
+            # With none left, the person stays on the car with the new roles. Driving needs a roster name,
+            # so it is taken only when there is nothing else.
+            member.set_roles(member.role_values & roles or roles - {self.Role.DRIVER} or roles)
 
     @classmethod
-    def ensure(cls, user, role=None, **extra):
-        profile, created = cls.objects.get_or_create(
-            user=user, defaults={"role": role or cls.Role.GUEST},
-        )
-        if role is not None:
-            profile.role = role
-        for key, value in extra.items():
-            setattr(profile, key, value)
-        if created or role is not None or extra:
+    def ensure(cls, user, *roles, **extra):
+        """The user's profile. Any roles given replace the ones it had. A new one starts as a guest."""
+        profile, created = cls.objects.get_or_create(user=user)
+        if roles or created:
+            profile.set_roles(roles or [cls.Role.GUEST])
+        if extra:
+            for key, value in extra.items():
+                setattr(profile, key, value)
             profile.save()
         return profile
 
@@ -103,12 +135,25 @@ class RoleAccess(models.Model):
         return access
 
     @classmethod
+    def for_roles(cls, roles):
+        return [cls.for_role(role) for role in roles]
+
+    @classmethod
     def ensure_all(cls):
-        for role in Profile.Role.values:
-            cls.for_role(role)
+        cls.for_roles(Profile.Role.values)
+
+    @classmethod
+    def combined(cls, held):
+        """The permissions of several roles together: each one is on if any role has it."""
+        held = list(held)
+        return SimpleNamespace(**{
+            field: any(getattr(access, field) for access in held) for field in cls.PERMISSION_FIELDS
+        })
 
 
-class Membership(models.Model):
+class Membership(RoleHolder):
+    """One person on one car. The roles are their tasks there, always among the account's own roles."""
+
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     driver_name = models.CharField(max_length=80, blank=True)
@@ -116,11 +161,26 @@ class Membership(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["workspace", "user"], name="one_workspace_membership")]
 
+    def set_roles(self, roles):
+        self.roles.set(RoleAccess.for_roles(roles))
+        if self.driver_name and Profile.Role.DRIVER not in roles:
+            self.driver_name = ""
+            self.save(update_fields=["driver_name"])
 
-class Invitation(models.Model):
+    @classmethod
+    def join(cls, workspace, user, roles=None, driver_name=""):
+        """Add tasks on a car, on top of any the person has there. The default is all their account's roles."""
+        member, _ = cls.objects.get_or_create(workspace=workspace, user=user)
+        member.roles.add(*RoleAccess.for_roles(Profile.ensure(user).role_values if roles is None else roles))
+        if driver_name:
+            member.driver_name = driver_name
+            member.save(update_fields=["driver_name"])
+        return member
+
+
+class Invitation(RoleHolder):
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE)
     digest = models.CharField(max_length=64, unique=True)
-    role = models.CharField(max_length=10, choices=Profile.Role.choices)
     expires_at = models.DateTimeField()
     claimed_at = models.DateTimeField(null=True)
 
