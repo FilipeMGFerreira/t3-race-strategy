@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.utils.crypto import get_random_string
 
 from .feeds import workspace_snapshot
+from .raceclock import in_race_time
 from . import portuguese
 from .models import (
     Acknowledgement, TelegramBot, TelegramChannel, TelegramDelivery, TelegramFoundChannel, Workspace,
@@ -153,7 +154,8 @@ def compose(space, message, updated=False, language="en"):
 
 
 def is_stale(snapshot, message):
-    elapsed, at = snapshot.get("elapsed"), message.get("time")
+    # The race clock stands still under a red flag, so age follows the feed's clock.
+    elapsed, at = snapshot.get("feedElapsed", snapshot.get("elapsed")), message.get("feedTime", message.get("time"))
     if elapsed is None or at is None:
         return False
     return (elapsed - at) / (snapshot.get("playbackRate") or 1) > FRESH.total_seconds()
@@ -338,7 +340,7 @@ class Notifier:
 
     def tick(self):
         for channel in TelegramChannel.objects.filter(enabled=True).select_related("workspace"):
-            snapshot = workspace_snapshot(channel.workspace)
+            snapshot = in_race_time(workspace_snapshot(channel.workspace), channel.workspace)
             if snapshot and session_key(channel.workspace, snapshot) and self.settled(channel.workspace, snapshot):
                 collect(channel, snapshot)
         deliver(self.token, self.send)

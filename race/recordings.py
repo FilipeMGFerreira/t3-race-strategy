@@ -1,18 +1,25 @@
 """Durable timing snapshots and their independent workspace playback clock."""
 import json
+import re
 import zlib
 from datetime import timedelta
 from functools import lru_cache
 
-from django.db import transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from .feeds import workspace_snapshot
+from .raceclock import same_session, session_identity
 from .models import Membership, Profile, Section, TimingFrame, TimingPlayback, TimingRecording, Workspace
 
 FRAME_SECONDS = 10
 KEYFRAME_SECONDS = 300
 MAX_DURATION = timedelta(hours=48)
+STALE = timedelta(seconds=30)
+NOTICE = timedelta(hours=12)  # How long the desk warns that a recording ended by itself.
+WORKER_LATE = timedelta(seconds=12)  # The worker looks every five seconds.
+SAVED = "Recording saved."
+OFFLINE = re.compile(r"connecting|rejected", re.I)
 SPEEDS = (1, 5, 20)
 RECORDABLE = {Workspace.Source.REPLAY, Workspace.Source.SHANGHAI, Workspace.Source.PORTIMAO}
 
@@ -71,12 +78,17 @@ def capture(recording_id, snapshot, now=None):
             return
         snapshot = snapshot or {}
         session = str(snapshot.get("session") or "")[:512]
-        # The provider may revise the scheduled end without starting a new session.
-        identity = " | ".join(session.split(" | ")[:4])
+        identity = session_identity(session)
         status = str(snapshot.get("status") or "Waiting for timing data")[:200]
         elapsed = snapshot.get("elapsed")
-        if recording.session and session and identity != recording.session:
+        if recording.session and session and not same_session(identity, recording.session):
             stop_recording(recording, now, "Saved when the timing provider changed sessions.")
+            # The practice replay changes session on every loop and would record forever.
+            if recording.workspace.source != Workspace.Source.REPLAY:
+                following = TimingRecording.objects.create(
+                    workspace_id=recording.workspace_id, name=str(snapshot.get("name") or recording.name)[:100],
+                    started_at=now, worker_at=recording.worker_at)
+                capture(following.pk, snapshot, now)
             return
         recording.checked_at = now
         recording.status = status
@@ -99,11 +111,53 @@ def capture(recording_id, snapshot, now=None):
 
 
 def capture_active_recordings(report):
-    for recording in TimingRecording.objects.filter(stopped_at=None).select_related("workspace"):
+    """One pass of the worker. A problem with one recording must not end the others, or the worker."""
+    for recording in TimingRecording.objects.filter(stopped_at=None).select_related("workspace").order_by("pk"):
         try:
+            TimingRecording.objects.filter(pk=recording.pk).update(worker_at=timezone.now())
             capture(recording.pk, workspace_snapshot(recording.workspace))
-        except (ValueError, OverflowError) as error:
-            report(f"Recording {recording.pk}: {type(error).__name__} while encoding timing data")
+        except DatabaseError:
+            raise
+        except Exception as error:
+            report(f"Recording {recording.pk}: {type(error).__name__} while saving timing data. {error}")
+
+
+def cover_for_worker(space, snapshot, now=None):
+    """Save timing from a page request when the worker has not, so an open desk keeps a recording going."""
+    now = now or timezone.now()
+    recording = TimingRecording.objects.filter(workspace=space, stopped_at=None).first()
+    if not recording or recording.checked_at and now - recording.checked_at < WORKER_LATE:
+        return
+    try:
+        capture(recording.pk, snapshot, now)
+    except Exception as error:  # The status shows that nothing was saved. Timing must still reach the page.
+        print(f"Recording {recording.pk}: {type(error).__name__} while saving timing data. {error}", flush=True)
+
+
+def recording_status(space, now=None):
+    """What is really on disk, judged by the last saved frame and not by the recording being switched on."""
+    now = now or timezone.now()
+    entries = TimingRecording.objects.filter(workspace=space)
+    active = entries.filter(stopped_at=None).first()
+    if active is None:
+        last = entries.order_by("-stopped_at").first()
+        return {"state": "idle", "last": last and {
+            "name": last.name, "status": last.status, "captured": last.first_frame_at is not None,
+            "expected": last.status == SAVED or now - last.stopped_at > NOTICE}}
+    offset = active.frames.order_by("-offset").values_list("offset", flat=True).first()
+    saved_at = active.first_frame_at + timedelta(seconds=offset) if offset is not None else None
+    feed_down = bool(OFFLINE.search(active.status))
+    problem = ""
+    if now - (saved_at or active.started_at) > STALE:
+        problem = "stalled" if saved_at else "waiting"
+    if feed_down and now - active.started_at > STALE:
+        problem = "feed"
+    return {
+        "state": "problem" if problem else "recording" if saved_at else "starting", "problem": problem,
+        "id": active.pk, "name": active.name, "detail": active.status, "seconds": offset or 0,
+        "savedAgo": max(0, int((now - saved_at).total_seconds())) if saved_at else None,
+        "worker": now - (active.worker_at or active.started_at) <= STALE,
+    }
 
 
 def create_playback(recording, user):

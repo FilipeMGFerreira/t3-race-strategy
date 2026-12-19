@@ -303,6 +303,7 @@ class TimingRecording(models.Model):
     stopped_at = models.DateTimeField(null=True)
     first_frame_at = models.DateTimeField(null=True)
     checked_at = models.DateTimeField(null=True)
+    worker_at = models.DateTimeField(null=True)
     status = models.CharField(max_length=200, blank=True)
     session = models.CharField(max_length=512, blank=True)
     sections = models.JSONField(default=dict)

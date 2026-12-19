@@ -63,6 +63,8 @@ def record_timing(stop, report):
             capture_active_recordings(report)
         except OperationalError:
             report("Recording worker lost its database connection. Retrying.")
+        except Exception as error:  # This thread must outlive any single problem.
+            report(f"Recording worker: {type(error).__name__}: {error}. Retrying.")
         finally:
             close_old_connections()
         stop.wait(5)

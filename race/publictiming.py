@@ -542,8 +542,9 @@ class PublicSession:
         position = whole(self.value(row, "position"))
         laps_done = max(whole(self.value(row, "laps")) or 0, whole(self.value(row, "fastestroundnumber")) or 0,
                         laps[-1]["no"] if laps else int(whole(self.value(row, "lastroundtime")) is not None))
+        best = whole(self.value(row, "fastestroundtime"))
         return {
-            "no": number, "team": self.value(row, "name") or f"Car #{number}",
+            "no": number, "bestLap": best / SECOND if best and best > 0 else None, "team": self.value(row, "name") or f"Car #{number}",
             "category": self.value(row, "class") or None, "laps": laps_done, "lapTimes": laps, "pits": pits,
             "stints": stints, "driver": driver, "inPits": car["in_pit"], "pos": position,
             "classPos": whole(self.value(row, "position_in_class")), "startPos": started[0],

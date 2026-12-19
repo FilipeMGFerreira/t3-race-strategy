@@ -7,10 +7,12 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Membership, Profile, Section, TimingPlayback, TimingRecording, Workspace
-from .recordings import capture, capture_active_recordings, create_playback
+from .recordings import capture, capture_active_recordings, cover_for_worker, create_playback, recording_status
 
 
 class RecordingTests(TestCase):
+    """Recordings, their playback and the status shown on the desk."""
+
     def setUp(self):
         self.engineer = get_user_model().objects.create_user("recording-engineer")
         Profile.ensure(self.engineer, Profile.Role.ENGINEER)
@@ -37,7 +39,8 @@ class RecordingTests(TestCase):
         route = reverse("timing", args=[self.space.pk])
         snapshot = self.snapshot(300, [])
         with patch("race.views.portimao_snapshot", return_value=snapshot):
-            self.assertEqual(self.client.get(route).json(), snapshot)
+            answer = self.client.get(route).json()
+            self.assertEqual({key: answer[key] for key in snapshot}, snapshot)
 
     def test_capture_save_replay_and_seek(self):
         recording = self.start()
@@ -113,3 +116,70 @@ class RecordingTests(TestCase):
         recording.refresh_from_db()
         self.assertIsNotNone(recording.stopped_at)
         self.assertEqual(recording.frames.count(), 2)
+        # The next session goes on in its own recording, from its first frame.
+        following = TimingRecording.objects.get(workspace=self.space, stopped_at=None)
+        self.assertEqual((following.name, following.frames.count()), ("Race archive", 1))
+        self.assertEqual(recording_status(self.space, now + timedelta(seconds=21))["state"], "recording")
+        capture(following.pk, self.snapshot(20, [], "Portimão | Algarve | Race | 19:00 | 19:00") | {"name": "Portimão · Race"},
+                now + timedelta(seconds=30))
+        self.assertEqual(TimingRecording.objects.get(stopped_at=None).name, "Portimão · Race")
+        self.assertEqual(TimingRecording.objects.count(), 3)
+
+    def desk(self, body):
+        return self.client.post(reverse("recording", args=[self.space.pk]), body, content_type="application/json")
+
+    def test_desk_starts_records_without_worker_and_stops(self):
+        with patch("race.views.portimao_snapshot", return_value=self.snapshot(100, [])):
+            status = self.desk({"action": "start"}).json()["recording"]
+            # The first frame is saved by the request itself, so the status is true from the first second.
+            self.assertEqual((status["state"], status["savedAgo"]), ("recording", 0))
+            again = self.desk({"action": "start", "name": "Second click"}).json()["recording"]
+            self.assertEqual(again["id"], status["id"])
+            recording = TimingRecording.objects.get()
+            TimingRecording.objects.update(checked_at=timezone.now() - timedelta(seconds=20),
+                                           first_frame_at=timezone.now() - timedelta(seconds=20))
+            self.assertEqual(self.client.get(reverse("timing", args=[self.space.pk])).json()["recording"]["savedAgo"], 0)
+            self.assertEqual(recording.frames.count(), 2)
+            self.assertEqual(self.desk({"action": "stop", "id": status["id"] + 1}).json()["recording"]["state"], "recording")
+            ended = self.desk({"action": "stop", "id": status["id"]}).json()["recording"]
+        self.assertEqual((ended["state"], ended["last"]["expected"], ended["last"]["captured"]), ("idle", True, True))
+        self.assertEqual(self.desk({"action": "pause"}).status_code, 400)
+        guest = get_user_model().objects.create_user("recording-guest")
+        Profile.ensure(guest, Profile.Role.GUEST)
+        Membership.join(self.space, guest)
+        self.client.force_login(guest)
+        self.assertEqual(self.desk({"action": "start"}).status_code, 404)
+
+    def test_status_reports_what_is_saved(self):
+        recording = self.start()
+        now = recording.started_at
+        status = lambda seconds: recording_status(self.space, now + timedelta(seconds=seconds))
+        self.assertEqual(status(5)["state"], "starting")
+        self.assertEqual((status(40)["state"], status(40)["problem"]), ("problem", "waiting"))
+        capture(recording.pk, self.snapshot(100, []), now + timedelta(seconds=41))
+        self.assertEqual((status(50)["state"], status(50)["worker"]), ("recording", False))
+        self.assertEqual((status(80)["state"], status(80)["problem"]), ("problem", "stalled"))
+        capture(recording.pk, self.snapshot(110, []) | {"status": "Public live timing reconnecting"},
+                now + timedelta(seconds=81))
+        self.assertEqual(status(82)["problem"], "feed")
+        # A heat's start can be corrected by a moment. The practice replay ends with its loop, and the desk says so.
+        Workspace.objects.filter(pk=self.space.pk).update(source=Workspace.Source.REPLAY)
+        recording.refresh_from_db()
+        TimingRecording.objects.update(session="Portimão | Race | 1000")
+        capture(recording.pk, self.snapshot(120, [], "Portimão | Race | 1030"), now + timedelta(seconds=95))
+        self.assertEqual(status(96)["state"], "recording")
+        capture(recording.pk, self.snapshot(1, [], "Portimão | Race | 9000"), now + timedelta(seconds=106))
+        self.assertEqual((status(107)["state"], status(107)["last"]["expected"]), ("idle", False))
+
+    def test_one_failure_does_not_end_the_worker_pass(self):
+        self.start()
+        other = Workspace.objects.create(name="Other car", source=Workspace.Source.PORTIMAO)
+        second = TimingRecording.objects.create(workspace=other, name="Other")
+        problems = []
+        with patch("race.recordings.workspace_snapshot", side_effect=[KeyError("cars"), self.snapshot(5, [])]):
+            capture_active_recordings(problems.append)
+        self.assertEqual((len(problems), second.frames.count()), (1, 1))
+        self.assertIsNotNone(TimingRecording.objects.get(workspace=self.space).worker_at)
+        with patch("race.recordings.capture", side_effect=KeyError("cars")), patch("builtins.print") as note:
+            cover_for_worker(self.space, {})
+        note.assert_called_once()

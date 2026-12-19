@@ -32,14 +32,14 @@
 {% if active %}
 <p role="status"><strong>{{ active.name }}</strong> · {% if active.first_frame_at %}Recording{% else %}Waiting for first timing data{% endif %}</p>
 {% if active.status %}<p>{{ active.status }}</p>{% endif %}
-{% if worker_stale %}<p role="alert">The background worker has not checked this recording recently. Check the Render worker logs.</p>{% endif %}
+{% if worker_stale %}<p role="alert">The background worker is not running. Timing is saved only while someone has the desk or Pit TV open.</p>{% endif %}
 <form method="post">{% csrf_token %}<input type="hidden" name="recording" value="{{ active.pk }}"><button name="action" value="stop">Stop and save</button></form>
 {% elif recordable %}
 <form method="post" class="row">{% csrf_token %}
 <label>Recording name <input name="name" maxlength="100" required></label>
 <button name="action" value="start">Start recording</button>
 </form>
-<p>Timing is saved every 10 seconds while the background worker runs. Refresh this page to check recording status.</p>
+<p>Timing is saved every 10 seconds while the background worker runs, or while someone has the desk or Pit TV open. The Strategy page shows the live status.</p>
 {% else %}
 <p>Choose a workspace with a live feed or a practice replay to record timing.</p>
 {% endif %}

@@ -99,6 +99,7 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .standings-class.our-car td:first-child{box-shadow:inset 4px 0 var(--accent)}
 #liveRace tr.our-car{background:#eaff00;color:#172000;font-weight:800}
 #liveRace .standings-class.our-car td:first-child{box-shadow:inset 4px 0 #faffb5}
+.fastest-lap{color:#dcb3ff;font-weight:750}#liveRace .our-car .fastest-lap{color:inherit;text-decoration:underline}
 #liveRace .our-car .class-chip{background:var(--base)}
 #liveRace .on-track-rival{background:#173e53;color:#c6efff;font-weight:700}
 .on-track-rival td:first-child{box-shadow:inset 4px 0 #7bdafb}
@@ -314,8 +315,46 @@ table:has(> #control-messages) td:nth-child(4){white-space:normal;min-width:15re
 }
 @media screen and (max-width:760px) and (orientation:landscape){.app-nav > a{flex-direction:row;justify-content:center;align-items:center;min-height:44px;padding:0 4px}#app{padding-bottom:60px}}
 .stint-more{display:none}@media screen and (max-width:760px){.adjustable-columns td .stint-more{display:inline-flex;align-items:center}}
+/* The engineer's controls: race clock, driver and recording. They stay above the movable panels. */
+.race-desk{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px 28px;border-color:var(--edge)}
+.race-desk [hidden]{display:none}
+.race-desk > div{min-width:0}
+.race-desk small,.desk-detail{display:block;margin:4px 0 0;color:var(--muted);font-size:.87rem;overflow-wrap:anywhere}
+.race-desk h2{margin:0 0 6px;font-size:1rem}
+.race-desk p.warning{margin:6px 0 0;font-size:.87rem}
+#recording-name{margin-right:.5em;color:var(--text)}
+.desk-state{display:flex;align-items:center;gap:8px;min-height:1.9em;font-weight:700}
+.desk-state::before{content:"";flex:none;width:.7em;height:.7em;border-radius:50%;background:var(--muted)}
+.desk-state[data-state="running"]::before{background:var(--success)}
+.desk-state:is([data-state="stopped"],[data-state="problem"],[data-state="unknown"]){color:#ffcb98}
+.desk-state:is([data-state="stopped"],[data-state="problem"],[data-state="unknown"])::before{background:#ffcb98}
+.desk-state[data-state="recording"]::before{background:#ff5f57;box-shadow:0 0 0 3px #ff5f5740}
+.desk-row{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:10px}
+.desk-row button{margin:0;min-height:2.75rem}.desk-row label{flex:1 1 150px;min-width:0}.desk-row input,#desk-driver{width:100%;min-height:2.75rem}
+#desk-remaining{color:var(--bright);margin:0 0 6px;font-size:2rem}
+.workspace-sync .recording-chip[hidden]{display:none}
+.workspace-sync .recording-chip[role="status"][data-state="recording"]::before{background:#ff5f57}
+@media print{.race-desk{display:none}}
 </style><div id="app"><nav class="app-nav" aria-label="Race tools"><div class="brand"><img alt="T3 Racing logo" src="/logo.png"><span>T3 Racing<small>Portimão 24H · <span data-team-car>#248</span></small></span></div><a href="#planner"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6.5h9M4 12h16M4 17.5h6"/><circle cx="16" cy="6.5" r="2"/><circle cx="13" cy="17.5" r="2"/></svg><span>Strategy</span></a><a href="#live"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4"/></svg><span>Live race</span></a><a href="#live-strategy"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4.5v15h16"/><path d="m7.5 15 3.5-4 3 2.5 5-6.5"/><path d="M15.5 7H19v3.5"/></svg><span>Live race strategy</span></a><a href="#pitstop"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13.5" r="6.5"/><path d="M12 10v3.5l2 1.5M10 3.5h4M12 3.5V7"/></svg><span>Pitstop</span></a><a href="#control"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 20.5v-16M6 5.5c4-2 7 2 12 0v8c-5 2-8-2-12 0"/></svg><span>Race control</span></a><a href="#info"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/></svg><span>Info</span></a><button type="button" id="layout-toggle" aria-pressed="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="6" height="6.5" rx="1.5"/><rect x="14" y="13.5" width="6" height="6.5" rx="1.5"/></svg><span>Edit layout</span></button><button type="button" id="layout-reset" hidden>Reset this window</button></nav><main data-dashboard>
 <header class="has-section-info"><details class="section-info"><summary aria-label="About Strategy" title="About Strategy">i</summary><div class="section-info-body"><p>The last stint may be shorter than the minimum.</p><p>Provisional plan for 19–20 December 2026. The 95-minute cap and stop rules are provisional. Fuel burn and refuelling use team estimates. Pace, transit, driver-change and service times are editable placeholders.</p></div></details><h1>Strategy</h1><small id="status" role="status"></small></header>
+<section class="race-desk" id="race-desk" aria-label="Race clock, driver and recording">
+<div><h2 id="desk-clock-heading">Remaining time</h2>
+<strong class="race-status-value" id="desk-remaining">—</strong>
+<div class="desk-state" id="desk-clock-state" role="status">Waiting for timing data.</div>
+<div class="desk-row" id="clock-buttons" hidden><button type="button" id="clock-stop">Stop</button><button type="button" id="clock-resume">Resume</button><button type="button" id="clock-edit">Edit</button><button type="button" id="clock-auto" hidden>Back to automatic</button></div>
+<form class="desk-row" id="clock-form" hidden><label>Remaining (HH:MM:SS)<input id="clock-value" inputmode="numeric" autocomplete="off" required></label><button>Set time</button><button type="button" id="clock-cancel">Cancel</button></form>
+<p class="warning" id="clock-error" role="alert" hidden></p></div>
+<div><h2 id="desk-driver-heading">Driver on car</h2>
+<select id="desk-driver" aria-labelledby="desk-driver-heading" disabled></select>
+<small id="desk-driver-note"></small></div>
+<div id="desk-recording" hidden><h2>Session recording</h2>
+<div class="desk-state" id="recording-state" role="status">Not recording</div>
+<p class="desk-detail"><strong id="recording-name" translate="no"></strong> <span id="recording-detail"></span></p>
+<p class="warning" id="recording-warning" hidden></p>
+<form class="desk-row" id="recording-form" hidden><label>Recording name<input id="recording-title" maxlength="100" autocomplete="off" placeholder="Optional"></label><button id="recording-start">Start recording</button></form>
+<div class="desk-row" id="recording-active" hidden><button type="button" id="recording-stop">Stop and save</button></div>
+<p class="warning" id="recording-error" role="alert" hidden></p></div>
+</section>
 <section data-panel="actual-strategy" data-span="12" class="has-section-info strategy-actual" aria-labelledby="actual-heading"><details class="section-info"><summary aria-label="About Actual race strategy" title="About Actual race strategy">i</summary><div class="section-info-body"><p><small>Times are race elapsed (HH:MM:SS). Grey values are the proposed remaining plan. The driver stint clock starts at the last driver change and continues through pit visits without a change. Editing stint time moves pit entry and exit together. Editing pit entry or pit exit shifts the visit while retaining its duration when known. Edit Pit time to change the visit duration. Completed short stops are light blue and long stops are dark blue. Once the long quota is full, an eligible visit of at least 360 seconds can count as a short stop. Drag a column divider to resize. Edit timing, laps or fuel directly. Stint time uses HH:MM:SS. Clear stint time or laps to restore the calculated value. “Use feed” resets corrections and keeps your notes.</small></p><p><small id="actual-fuel-note"></small></p></div></details>
 <h2 id="actual-heading">Actual race strategy · <span data-team-car>#248</span></h2>
 <p id="actual-source" role="status">Waiting for timing data.</p><p id="actual-proposal-status" role="status"></p>
@@ -949,6 +988,10 @@ byId('export').onclick = () => {
   setTimeout(() => URL.revokeObjectURL(link.href),1000);
 };
 let actualTiming = null;
+/* The settings for the live race, whose length an engineer can change by setting the remaining time. */
+function raceConfig() {
+  return Number.isFinite(actualTiming?.raceSeconds) ? {...config,hours:actualTiming.raceSeconds/3600} : config;
+}
 const actualKey = 'portimao-248-actual-overrides-v1';
 let actualEdits = {};
 try { actualEdits = JSON.parse(window.t3Storage.getItem(actualKey)) ?? {}; }
@@ -1594,7 +1637,7 @@ function renderPitAnalysis() {
     const {before,after} = visit;
     const change = closed && stopAndGo ? 'No (penalty)' : closed && before && after ? before !== after ? 'Yes' : 'No' : 'Unknown';
     const inWindow = Number.isFinite(drive)
-      ? (drive >= minimumStint(config) || entry >= raceDuration(config)) && drive <= Number(config.max)*60 ? 'Yes' : 'No' : 'Unknown';
+      ? (drive >= minimumStint(config) || entry >= raceDuration(raceConfig())) && drive <= Number(config.max)*60 ? 'Yes' : 'No' : 'Unknown';
     return {...visit,end,index:index+1,inWindow,change,kind:closed ? visit.kind : 'open'};
   });
   const labels = {...stopLabels,short:'Short',long:'Long',other:'Other'};
@@ -1889,7 +1932,7 @@ function actualProjection(timing,edits,reference,credits) {
         states[kind]++;
         states.stopsUsed++;
       }
-      if (kind === 'outside' && entry < raceDuration(config)) states.pastMinimum = true;
+      if (kind === 'outside' && entry < raceDuration(raceConfig())) states.pastMinimum = true;
       const estimatedTank = tank ?? Math.max(0,states.startingFuel-fuelUsed(config,seconds));
       states.startingFuel = Number.isFinite(fuelAdded) ? Math.min(35,estimatedTank+fuelAdded)
         : correction.stopAndGo ? estimatedTank : Number(config.fuel);
@@ -1909,7 +1952,7 @@ function actualProjection(timing,edits,reference,credits) {
     ? Math.max(0,states.startingFuel-laps*fuelUsed(config,Number(config.pace))) : null);
   const result = correction.stopAndGo && Number.isFinite(currentEntry)
     ? {rows:[],message:'Stop-and-go in progress. The remaining proposal resumes after pit exit.'}
-    : proposeRemainingStrategy(config,reference,{...states,start,elapsed,currentEntry,currentFuel,carried:Math.max(0,start-(driverStart ?? start))});
+    : proposeRemainingStrategy(raceConfig(),reference,{...states,start,elapsed,currentEntry,currentFuel,carried:Math.max(0,start-(driverStart ?? start))});
   const warnings = [];
   if (states.pastMinimum) warnings.push('A pit visit was outside the driver stint limits.');
   return {...result,index:states.index,violation:warnings.length>0,message:[result.message,...warnings].join(' ')};
@@ -2001,7 +2044,7 @@ function renderActualStrategy() {
       warning.textContent = 'Check times';
       shownDrive.append(warning);
     }
-    const endsRace = values.entry >= raceDuration(config) || !recorded && actualTiming.elapsed >= raceDuration(config);
+    const endsRace = values.entry >= raceDuration(raceConfig()) || !recorded && actualTiming.elapsed >= raceDuration(raceConfig());
     if (carried > 0 && clockDrive != null) {
       const elapsedLabel = document.createElement('small');
       elapsedLabel.textContent = 'This driving segment '+clock(drive);
@@ -2071,7 +2114,7 @@ function renderActualStrategy() {
     const driveCap = Math.min(Number(config.max)*60-carried,
       tankReference+(anchorTank-Number(config.reserve))/fuelUsed(config,1));
     const window = candidate.length
-      ? pitInWindow(config,windowStart,fuelAt,driveCap,candidate,actualPitSeconds,carried) : null;
+      ? pitInWindow(raceConfig(),windowStart,fuelAt,driveCap,candidate,actualPitSeconds,carried) : null;
     if (index === proposal.index && !recorded) {
       livePitWindow = {window,kind,inPit:entered && values.entry <= actualTiming.elapsed};
     }
@@ -2194,7 +2237,8 @@ function renderActualStrategy() {
     addDriveStint(theoretical,stint.clockDriver ?? stint.driver,stint.driverIndex ?? index,stint.seconds);
     plannedPit += stint.stop?.total ?? 0;
   }
-  ownDriveTotals = {source:actualTiming.source,planned:theoretical,actual:driveTotals,plannedPit,actualPit,timeline,pitHistory,elapsed:actualTiming.elapsed,livePitWindow,completedDelta,currentDriver};
+  ownDriveTotals = {source:actualTiming.source,planned:theoretical,actual:driveTotals,plannedPit,actualPit,timeline,pitHistory,elapsed:actualTiming.elapsed,livePitWindow,completedDelta,currentDriver,
+    currentRow:synchronizedStints[proposal.index] ? proposal.index+1 : null};
   renderDriveComparison();
   renderRefuelChart();
   window.dispatchEvent(new Event('pit-eligibility-change'));
@@ -2496,7 +2540,7 @@ render();
 <progress class="race-progress" id="race-progress" aria-label="Race progress" max="86400" value="0"></progress>
 </section>
 <section data-panel="car-summary" data-span="12" class="grid live-focus" id="live-summary" aria-label="Car 248 race summary"></section>
-<section data-panel="standings" data-span="12" class="has-section-info live-standings"><details class="section-info"><summary aria-label="About Race standings" title="About Race standings">i</summary><div class="section-info-body"><p class="live-caption">Stops count at pit exit. Short: over 120s and under 360s. Long: 360s or more. Each stop counts once. A green dot means on track. P means in the pits. Current stint runs from the last pit exit or race start and ends at pit entry.</p></div></details><h2>Race standings</h2><div class="standings-views" id="standings-views" role="group" aria-label="Standings view"></div><div class="tables" id="official-standings"><table><thead><tr><th id="standings-position">Overall pos.</th><th>Status</th><th>Car</th><th>Team</th><th>Category</th><th>Laps</th><th>Last lap time</th><th id="standings-leader">Overall leader</th><th id="standings-ahead">Class ahead</th><th>Short stops</th><th>Long stops</th><th>Current stint</th></tr></thead><tbody id="live-classification"></tbody></table></div>
+<section data-panel="standings" data-span="12" class="has-section-info live-standings"><details class="section-info"><summary aria-label="About Race standings" title="About Race standings">i</summary><div class="section-info-body"><p class="live-caption">Stops count at pit exit. Short: over 120s and under 360s. Long: 360s or more. Each stop counts once. A green dot means on track. P means in the pits. Current stint runs from the last pit exit or race start and ends at pit entry.</p></div></details><h2>Race standings</h2><div class="standings-views" id="standings-views" role="group" aria-label="Standings view"></div><div class="tables" id="official-standings"><table><thead><tr><th id="standings-position">Overall pos.</th><th>Status</th><th>Car</th><th>Team</th><th>Category</th><th>Laps</th><th>Last lap time</th><th>Best lap time</th><th id="standings-leader">Overall leader</th><th id="standings-ahead">Class ahead</th><th>Short stops</th><th>Long stops</th><th>Current stint</th></tr></thead><tbody id="live-classification"></tbody></table></div>
 <div id="virtual-standings" hidden>
 <p id="virtual-team-result" class="virtual-team-result"></p>
 <details class="virtual-method"><summary>How the virtual order is calculated</summary>
@@ -3174,11 +3218,11 @@ render();
     const overrides = actualEdits['penalty-totals:'+scope] ?? {};
     const editable = typeFilter === 'all' && (!liveMode || Boolean(scope));
     const totals = new Map(cars.map(car=>[car.no,{count:0,seconds:0,stopAndGo:0,last:null}]));
-    for (const {car,sanction,status,time} of liveMode ? messages : [...messages,...limits]) {
+    for (const {car,sanction,status,time,feedTime} of liveMode ? messages : [...messages,...limits]) {
       const total = totals.get(car);
       if (!total || !sanction || status === 'Rescinded' || (typeFilter !== 'all' && typeFilter !== sanction.type)) continue;
       total.count++;
-      const epoch = penaltyEpoch(time);
+      const epoch = penaltyEpoch(feedTime ?? time);
       if (epoch != null) total.last = Math.max(total.last ?? epoch,epoch);
       if (sanction.type === 'time') total.seconds += sanction.seconds;
       if (sanction.type === 'stop-and-go') total.stopAndGo++;
@@ -3215,14 +3259,15 @@ render();
   }
   function paintRaceStatus(raceElapsed) {
     const liveElapsed = !liveMode || Number.isFinite(liveSnapshot.elapsed);
-    const plannedDuration = raceDuration(config);
+    const plannedDuration = raceDuration(raceConfig());
     const fromFeed = liveMode && Number.isFinite(liveSnapshot.remaining);
     const remaining = fromFeed ? liveSnapshot.remaining : liveElapsed ? Math.max(0,plannedDuration-raceElapsed) : null;
     get('race-elapsed').textContent = liveElapsed ? clock(raceElapsed) : '—';
     get('race-remaining').textContent = Number.isFinite(remaining) ? clock(remaining) : '—';
     const remainingLabel = get('race-remaining-label');
-    remainingLabel.textContent = liveMode && !fromFeed && liveElapsed ? 'Remaining · est.' : 'Remaining';
-    remainingLabel.title = fromFeed ? 'Reported by TeamStream' : 'Planned race duration minus elapsed time';
+    const raceClock = liveMode ? liveSnapshot.clock : null;
+    remainingLabel.textContent = raceClock?.stopped ? 'Remaining · stopped' : liveMode && !fromFeed && liveElapsed ? 'Remaining · est.' : 'Remaining';
+    remainingLabel.title = raceClock?.raceSeconds != null ? 'Set manually' : fromFeed ? 'Reported by TeamStream' : 'Planned race duration minus elapsed time';
     const progress = get('race-progress');
     const total = fromFeed ? liveSnapshot.duration ?? raceElapsed+remaining : plannedDuration;
     progress.hidden = !total;
@@ -3257,7 +3302,7 @@ render();
       car:(a,b)=>timeOrder(a.car,b.car,false),type:(a,b)=>a.type.localeCompare(b.type)
     }[order];
     if (compare) rows.sort((a,b)=>compare(a,b) || timeOrder(a.time,b.time,true));
-    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.time),item.car==null ? 'All cars' : '#'+item.car,
+    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.feedTime ?? item.time),item.car==null ? 'All cars' : '#'+item.car,
       item.type,item.text,item.ref],item.car===teamCar));
     if (!rows.length) addLiveRow(messageBody,['—','—','—','No messages match these filters','—']);
   }
@@ -3561,7 +3606,7 @@ render();
     });
     return sort;
   }
-  const standingsSort = sortableStandings('official-standings',[5,9,10,11]);
+  const standingsSort = sortableStandings('official-standings',[5,10,11,12]);
   const virtualSort = sortableStandings('virtual-standings',[3,7,8,9]);
   function paintSortHeaders(sort,labels={}) {
     sort.headers.forEach((header,index)=>{
@@ -3579,6 +3624,12 @@ render();
     const comparison = typeof left === 'string' ? left.localeCompare(right) : left-right;
     return (sort.descending ? -comparison : comparison) || a.rank-b.rank;
   }
+  // The timing page's own best also covers laps from before this app connected. Pit laps never count.
+  function bestLapSeconds(car) {
+    if (Number.isFinite(car.bestLap)) return car.bestLap;
+    const laps = (lapData.get(car.no) ?? []).filter(lap=>lap.condition !== 'Pit lap' && Number.isFinite(lap.seconds));
+    return laps.length ? Math.min(...laps.map(lap=>lap.seconds)) : null;
+  }
   function paintStandings() {
     for (const [category,button] of viewButtons) button.setAttribute('aria-pressed',String(category === selectedClass));
     const virtual = selectedClass === virtualView;
@@ -3589,7 +3640,7 @@ render();
       return;
     }
     const label = selectedClass ? 'Class' : 'Overall';
-    paintSortHeaders(standingsSort,{0:label+' pos.',7:label+' leader',8:'Class ahead'});
+    paintSortHeaders(standingsSort,{0:label+' pos.',8:label+' leader',9:'Class ahead'});
     const body = get('live-classification');
     body.replaceChildren();
     const standings = selectedClass ? cars.filter(car=>car.category === selectedClass) : cars;
@@ -3600,14 +3651,22 @@ render();
       const classIndex = actualClass.indexOf(car);
       const ahead = classIndex > 0 ? classificationGap(car,actualClass[classIndex-1]) : null;
       const lastLap = lapData.get(car.no)?.at(-1)?.seconds;
+      const bestLap = bestLapSeconds(car);
       const drive = (pits.inPitContinuation ? elapsed : pits.pitEntry ?? elapsed)-pits.driverStart;
-      return {car,rank:index+1,pits,leader,ahead,lastLap,drive,
-        keys:[index+1,pits.pitEntry != null ? 1 : 0,car.no,car.team,car.category,car.laps,lastLap,sortGap(leader),sortGap(ahead),pits.short,pits.long,drive]};
+      return {car,rank:index+1,pits,leader,ahead,lastLap,bestLap,drive,
+        keys:[index+1,pits.pitEntry != null ? 1 : 0,car.no,car.team,car.category,car.laps,lastLap,bestLap,sortGap(leader),sortGap(ahead),pits.short,pits.long,drive]};
     }).sort((a,b)=>compareStandings(a,b,standingsSort));
-    for (const {car,rank,pits,leader,ahead,lastLap,drive} of rows) {
+    const fastest = Math.min(...rows.map(item=>item.bestLap ?? Infinity));
+    for (const {car,rank,pits,leader,ahead,lastLap,bestLap,drive} of rows) {
+      const best = document.createElement('span');
+      best.textContent = bestLap == null ? '—' : lapLabel(bestLap);
+      if (bestLap === fastest) {
+        best.className = 'fastest-lap';
+        best.title = 'Fastest lap in this list';
+      }
       const chip = categoryChip(car.category);
       addLiveRow(body,[rank,trackStatus(pits.pitEntry),'#'+car.no,car.team,chip,car.laps,
-        Number.isFinite(lastLap) ? lapLabel(lastLap) : '—',secondsLabel(leader),secondsLabel(ahead),
+        Number.isFinite(lastLap) ? lapLabel(lastLap) : '—',best,secondsLabel(leader),secondsLabel(ahead),
         pits.short+' / '+Number(config.shortCount),pits.long+' / '+Number(config.longCount),clock(drive)],car.no===teamCar);
       markClass(body.lastElementChild,car.category,chip);
     }
@@ -4014,6 +4073,199 @@ render();
       storeLayout();
     };
   }
+  // The engineer's controls. The server holds the clock and the recording, so this only shows what it last confirmed.
+  const canEdit = window.t3Workspace?.canEdit !== false;
+  const recordingChip = document.createElement('span');
+  recordingChip.className = 'recording-chip';
+  recordingChip.setAttribute('role','status');
+  recordingChip.hidden = true;
+  document.addEventListener('DOMContentLoaded',()=>document.querySelector('.workspace-info')?.append(recordingChip));
+  function setText(node,value) { if (node.textContent !== value) node.textContent = value; }
+  function showProblem(node,message) { setText(node,message); node.hidden = !message; }
+  async function postDesk(url,body) {
+    let response;
+    try {
+      response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':window.t3Workspace.csrf},
+        body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+    } catch { throw new Error('Connection lost. Check the status before trying again.'); }
+    if (response.redirected) { location.assign('/login/'); throw new Error('Sign in again.'); }
+    const answer = await response.json().catch(()=>({}));
+    if (!response.ok) throw new Error(answer.error || 'The change was not saved.');
+    return answer;
+  }
+  function remainingNow() {
+    if (liveMode && !Number.isFinite(liveSnapshot.elapsed)) return null;
+    return liveMode && Number.isFinite(liveSnapshot.remaining) ? liveSnapshot.remaining
+      : Math.max(0,raceDuration(raceConfig())-elapsed);
+  }
+  let clockBusy = false;
+  function paintClockDesk() {
+    const clockState = liveSnapshot.clock;
+    const remaining = remainingNow();
+    setText(get('desk-remaining'),remaining == null ? '—' : clock(remaining));
+    const state = get('desk-clock-state');
+    const [kind,message] = !liveMode ? ['','Sample data has a fixed clock.']
+      : remaining == null ? ['','Waiting for timing data.']
+      : clockState?.reason === 'red' ? ['stopped','Stopped by the red flag · resumes on green']
+      : clockState?.reason === 'manual' ? ['stopped','Stopped manually · press Resume to continue']
+      : liveSnapshot.flag === 'Finished' ? ['','Race finished']
+      : source.mode === 'recording' ? ['','Follows the replay']
+      : !liveSnapshot.running ? ['','Timing is not running']
+      : ['running',clockState?.manual ? 'Running · adjusted manually' : 'Running · automatic'];
+    state.dataset.state = kind;
+    setText(state,message);
+    const editable = Boolean(source.clockUrl);
+    get('clock-buttons').hidden = !editable || !get('clock-form').hidden;
+    const ready = remaining != null && Boolean(clockState) && !clockBusy;
+    get('clock-stop').disabled = !ready || clockState.stopped;
+    get('clock-resume').disabled = !ready || !clockState.stopped;
+    get('clock-edit').disabled = !ready;
+    get('clock-auto').disabled = !ready;
+    get('clock-auto').hidden = !clockState?.manual;
+  }
+  async function changeClock(body) {
+    if (clockBusy) return false;
+    clockBusy = true;
+    showProblem(get('clock-error'),'');
+    paintClockDesk();
+    try {
+      const answer = await postDesk(source.clockUrl,body);
+      liveSnapshot = {...liveSnapshot,clock:answer.clock};
+      return true;
+    } catch (error) {
+      showProblem(get('clock-error'),error.message);
+      return false;
+    } finally {
+      clockBusy = false;
+      paintClockDesk();
+      pollTiming();
+    }
+  }
+  function editClock(open) {
+    get('clock-form').hidden = !open;
+    showProblem(get('clock-error'),'');
+    paintClockDesk();
+    if (open) {
+      get('clock-value').value = clock(remainingNow() ?? 0);
+      get('clock-value').select();
+    } else get('clock-edit').focus();
+  }
+  get('clock-stop').onclick = () => changeClock({action:'stop'});
+  get('clock-resume').onclick = () => changeClock({action:'resume'});
+  get('clock-edit').onclick = () => editClock(true);
+  get('clock-cancel').onclick = () => editClock(false);
+  get('clock-auto').onclick = () => {
+    if (confirm('Clear the manual clock changes and follow the timing feed and flags?')) changeClock({action:'auto'});
+  };
+  get('clock-value').oninput = () => get('clock-value').setCustomValidity('');
+  get('clock-form').onsubmit = async event => {
+    event.preventDefault();
+    const remaining = actualTime(get('clock-value').value.trim());
+    if (!Number.isFinite(remaining)) {
+      get('clock-value').setCustomValidity('Enter the remaining time as HH:MM:SS.');
+      get('clock-value').reportValidity();
+      return;
+    }
+    if (await changeClock({action:'edit',remaining})) editClock(false);
+  };
+
+  const driverPicker = get('desk-driver');
+  function driverRow() {
+    const current = ownDriveTotals?.currentRow;
+    if (!actualTiming || !current) return null;
+    const edits = actualEdits[actualTiming.session] ?? {};
+    // In the pits the choice is for the stint that starts at pit exit, unless this is a stop-and-go.
+    const next = ownDriveTotals.livePitWindow?.inPit && !edits[current]?.stopAndGo;
+    let row = current;
+    if (!next) while (row > 1 && edits[row-1]?.stopAndGo) row--;
+    return {row:next ? current+1 : row,next,edits};
+  }
+  function paintDriverDesk() {
+    const target = driverRow();
+    const manual = target?.edits[target.row]?.driver ?? '';
+    const observed = target && actualTiming.stints[target.row-1];
+    const fromFeed = observed?.driver ?? driversOf(config)[observed?.driverIndex] ?? '';
+    const names = [...new Set([...driversOf(config),...(manual ? [manual] : [])])];
+    setText(get('desk-driver-heading'),target?.next ? 'Next driver' : 'Driver on car');
+    const signature = JSON.stringify([fromFeed,names]);
+    if (driverPicker.dataset.options !== signature) {
+      driverPicker.dataset.options = signature;
+      driverPicker.replaceChildren(new Option(fromFeed ? 'Automatic · '+fromFeed : 'Automatic · not reported',''),
+        ...names.map(name=>{ const option = new Option(name,name); option.translate = false; return option; }));
+    }
+    if (document.activeElement !== driverPicker || !driverPicker.value) driverPicker.value = manual;
+    driverPicker.disabled = !canEdit || !target;
+    setText(get('desk-driver-note'),!target ? 'Waiting for car #'+teamCar+' in the timing.'
+      : target.next ? 'The car is in the pits. This driver starts at pit exit.'
+      : manual ? 'Set manually for stint '+target.row+'.' : 'From the timing feed · stint '+target.row);
+  }
+  driverPicker.onchange = () => {
+    const target = driverRow();
+    if (!target) return;
+    const edits = actualRowEdits(String(target.row));
+    if (driverPicker.value) edits.driver = driverPicker.value;
+    else delete edits.driver;
+    if (!Object.keys(edits).length) delete actualEdits[actualTiming.session][target.row];
+    saveActualEdits();
+    renderActualStrategy();
+  };
+  window.addEventListener('pit-eligibility-change',paintDriverDesk);
+
+  let recordingBusy = false, lastRecording = null;
+  function paintRecording(status) {
+    // Without an answer from the server nothing is known, so never keep showing that it records.
+    const lost = !status;
+    status ??= lastRecording;
+    get('desk-recording').hidden = !status;
+    if (!status) return;
+    lastRecording = status;
+    const active = status.state !== 'idle';
+    const ended = !active && status.last && !status.last.expected;
+    const kind = lost ? 'unknown' : ended ? 'problem' : status.state;
+    const message = lost ? 'Status unknown · connection lost'
+      : ended ? 'Recording ended by itself'
+      : {idle:'Not recording',starting:'Starting · waiting for timing data',recording:'Recording',
+        problem:{feed:'Not saving · timing feed disconnected',waiting:'Nothing saved yet',stalled:'Not saving'}[status.problem]}[status.state];
+    const state = get('recording-state');
+    state.dataset.state = kind;
+    setText(state,message);
+    setText(get('recording-name'),active ? status.name : status.last?.name ?? '');
+    setText(get('recording-detail'),active
+      ? status.savedAgo == null ? status.detail : clock(status.seconds)+' saved · last saved '+status.savedAgo+' s ago'
+      : status.last ? status.last.captured ? status.last.status : 'No timing was captured.' : 'No recordings yet.');
+    showProblem(get('recording-warning'),lost || !active || status.worker ? ''
+      : 'The background worker is not running. Keep a desk or Pit TV open, or the recording stops saving.');
+    get('recording-form').hidden = !source.recordUrl || active;
+    get('recording-active').hidden = !source.recordUrl || !active;
+    get('recording-start').disabled = get('recording-stop').disabled = recordingBusy || lost;
+    recordingChip.hidden = !active && !ended;
+    recordingChip.dataset.state = kind === 'recording' ? 'recording' : kind === 'starting' ? 'busy' : 'problem';
+    setText(recordingChip,recordingChip.hidden ? '' : lost ? 'Recording status unknown' : ended ? 'Recording ended by itself'
+      : kind === 'problem' ? 'Recording is not saving' : kind === 'starting' ? 'Recording is starting' : 'Recording');
+  }
+  async function changeRecording(body) {
+    if (recordingBusy) return;
+    recordingBusy = true;
+    showProblem(get('recording-error'),'');
+    paintRecording(lastRecording);
+    try {
+      lastRecording = (await postDesk(source.recordUrl,body)).recording;
+      get('recording-title').value = '';
+    } catch (error) {
+      showProblem(get('recording-error'),error.message);
+    } finally {
+      recordingBusy = false;
+      paintRecording(lastRecording);
+    }
+  }
+  get('recording-form').onsubmit = event => {
+    event.preventDefault();
+    changeRecording({action:'start',name:get('recording-title').value});
+  };
+  get('recording-stop').onclick = () => {
+    if (confirm('Stop and save this recording?')) changeRecording({action:'stop',id:lastRecording?.id});
+  };
+
   let polling = false;
   let rosterSignature = '';
   let lastPitSignature = '';
@@ -4083,8 +4335,10 @@ render();
     if (draggingStint !== 'actual' && (!document.activeElement?.closest('#actual-table') || actualTiming?.session === 'live-waiting-'+teamCar)) {
       setActualTiming({session:(data.session ?? 'live-waiting')+'-'+teamCar,
         source:data.status+(ours ? '' : ' · waiting for car #'+teamCar),elapsed,
-        stints:ours?.stints ?? [],lapTimes:(ours?.lapTimes ?? []).map(lap=>lap.time)});
+        stints:ours?.stints ?? [],lapTimes:(ours?.lapTimes ?? []).map(lap=>lap.time),raceSeconds:data.clock?.raceSeconds});
     }
+    paintClockDesk();
+    paintDriverDesk();
     if (!view.hidden) paint();
     if (!control.hidden || !pitstop.hidden) paintControl();
     if (!liveStrategy.hidden) paintLiveStrategy();
@@ -4100,6 +4354,7 @@ render();
       }
       if (!response.ok) throw new Error('Timing connector unavailable');
       const data = await response.json();
+      if (!recordingBusy && data.recording) paintRecording(data.recording);
       try {
         applyTiming(data);
       } catch (error) {
@@ -4109,6 +4364,7 @@ render();
     } catch (error) {
       get('feed-status').textContent = 'Local timing connector unavailable · '+error.message; get('feed-status').dataset.state = 'problem';
       lastPitSignature = '';
+      if (!recordingBusy) paintRecording(null);
       if (pitTiming?.running) setPitTiming(cars.find(car=>car.no===teamCar)?.pits.at(-1),elapsed,false);
     } finally {
       polling = false;
@@ -4186,6 +4442,8 @@ render();
   });
   }
   editDashboardLayout();
+  paintClockDesk();
+  paintDriverDesk();
   if (liveMode) {
     applyTiming(liveSnapshot);
     pollTiming();

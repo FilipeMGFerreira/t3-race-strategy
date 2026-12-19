@@ -579,7 +579,7 @@
         session,
         elapsed, stints:ours?.stints || [], lapTimes:(ours?.lapTimes || []).map(item => item.time),
       },
-      inPits:inPits(ours),
+      inPits:inPits(ours), raceSeconds:timing.clock?.raceSeconds,
     });
     const pit = $('pit-card');
     pit.dataset.state = call.state;
@@ -709,8 +709,10 @@
     lastFlag = flag;
     text('car-no', '#' + teamCar);
     text('car-team', ours?.team || 'Waiting for timing');
-    text('car-driver-name', ours?.driver || '—');
-    paintDriverPhoto(ours?.driver);
+    const corrections = readJson('portimao-248-actual-overrides-v1')?.[(timing?.session ?? 'live-waiting') + '-' + teamCar];
+    const driver = ours ? proposal.driverOnCar(ours.stints || [], corrections) || ours.driver : '';
+    text('car-driver-name', driver || '—');
+    paintDriverPhoto(driver);
     const plannedRemaining = Number(readJson('portimao-24h-plan-v1')?.config?.hours) * 3600;
     const remaining = Number.isFinite(timing?.remaining) ? timing.remaining
       : Number.isFinite(plannedRemaining) ? Math.max(0, plannedRemaining - elapsed) : null;
@@ -794,6 +796,7 @@
     const parts = [];
     if (Number.isFinite(elapsed) && timing) parts.push(clock(elapsed) + ' elapsed');
     if (Number.isFinite(remaining)) parts.push(clock(remaining) + ' left');
+    if (timing?.clock?.stopped) parts.push('clock stopped');
     if (pct != null) parts.push(pct + '%');
     text('race-progress-clock', parts.join(' · ') || '—');
   }
