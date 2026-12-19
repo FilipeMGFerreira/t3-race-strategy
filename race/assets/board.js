@@ -218,7 +218,11 @@
     const sessionKey = (timing.session ?? 'live-waiting') + '-' + teamCar;
     const correction = (edits?.[sessionKey] || {})[car.stints?.length] || {};
     const items = [];
-    if (correction.stopAndGo) items.push({label:'Stop and go', text:'This pit stop serves a stop-and-go.'});
+    if (correction.stopAndGo) {
+      const entry = correction.entry ?? openPitEntry(car, elapsed);
+      const held = window.t3Proposal.stopAndGoConflict(timing.neutralizations, entry);
+      items.push({label:'Stop and go', text:held ? 'A stop-and-go cannot be served under SC or FCY.' : 'This pit stop serves a stop-and-go.'});
+    }
     for (const message of timing?.messages || []) {
       if (message.car !== car.no || !message.sanction) continue;
       if (!Number.isFinite(message.time) || message.time < start || message.time > elapsed) continue;

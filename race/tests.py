@@ -963,6 +963,49 @@ process.stdout.write(JSON.stringify({planned, live, pit, late, over,
         self.assertFalse(data["fallback"])
         self.assertIsNone(data["none"])
 
+    def test_last_stint_may_be_short_and_stop_and_go_needs_green(self):
+        script = r"""
+const {simulate, nextPitCall, stopAndGoConflict, defaults, newStops} = require("./race/assets/proposal.js");
+const drives = hours => simulate({...defaults, hours:String(hours)}, newStops(defaults)).stints.map(stint => stint.seconds);
+// Fourteen stops done. The race ends soon after the last one can be made.
+const stints = [];
+let at = 0;
+for (let i=0;i<14;i++) {
+  const entry = at+4500, exit = entry+(i<10 ? 130 : 370);
+  stints.push({start:at, entry, exit, driver:"Driver 1"});
+  at = exit;
+}
+const late = left => nextPitCall({settings:{...defaults, hours:String((at+left)/3600)}, stops:newStops(defaults),
+  alternate:null, edits:{}, inPits:false, timing:{session:"s", elapsed:at+60, lapTimes:[],
+  stints:[...stints, {start:at, driver:"Driver 2"}]}});
+const periods = [{from:100, to:200, label:"Safety Car"}, {from:300, to:400, label:"FCY"},
+  {from:500, to:600, label:"SC"}, {from:700, to:800, label:"Code 60"}];
+process.stdout.write(JSON.stringify({full:drives(24), short:drives(16.5), at, late:late(5400), tooLate:late(3700),
+  conflicts:[110,99,100,199,200,310,510,710,undefined]
+    .map(entry => stopAndGoConflict(periods, entry)), none:stopAndGoConflict(undefined, 1)}));
+"""
+        root = Path(__file__).resolve().parents[1]
+        result = subprocess.run([shutil.which("node"), "-e", script], cwd=root, capture_output=True, text=True, check=True)
+        data = json.loads(result.stdout)
+        self.assertTrue(all(5000 < seconds < 5700 for seconds in data["full"]))
+        self.assertEqual(len(data["short"]), 16)
+        self.assertGreaterEqual(min(data["short"][:-1]), 3600)
+        self.assertTrue(0 < data["short"][-1] < 3600)
+        late = data["late"]
+        self.assertEqual((late["state"], late["message"]), ("pit", ""))
+        self.assertGreaterEqual(late["target"], data["at"] + 3600)
+        self.assertGreater(late["target"], data["at"] + 5400 - 3600 - 360)
+        self.assertGreaterEqual(late["window"]["earliest"], data["at"] + 3600)
+        self.assertGreater(late["window"]["latest"], late["window"]["earliest"])
+        self.assertIsNone(data["tooLate"]["window"]["earliest"])
+        self.assertEqual(data["conflicts"], ["Safety Car", "", "Safety Car", "Safety Car", "", "FCY", "SC", "", ""])
+        self.assertEqual(data["none"], "")
+        # The desk and the shared copy must keep the same rules.
+        copies = [(root / "race/assets" / name).read_text(encoding="utf-8") for name in ("dashboard.html", "proposal.js")]
+        for name in ("minimumStint", "lastStintMinimum", "stopAndGoConflict", "allocate", "pitInWindow", "proposeRemainingStrategy"):
+            bodies = [re.search(r"^function " + name + r"\(.*?^}", text, re.S | re.M).group() for text in copies]
+            self.assertEqual(bodies[0], bodies[1], name)
+
     def test_team_ranking_orders_drivers_by_best_lap(self):
         script = r"""
 const {teamRanking} = require("./race/assets/driver.js");
