@@ -2460,11 +2460,18 @@ render();
     link.textContent = 'Open official GetRaceResults timing';
     get('feed-status').parentElement.after(link);
   }
-  if (source.mode === 'simulation') {
+  if (source.recordingsUrl) {
+    const link = document.createElement('a');
+    link.href = source.recordingsUrl;
+    link.textContent = source.mode === 'recording' ? 'Replay controls' : 'Recordings';
+    get('feed-status').parentElement.after(link);
+  }
+  if (source.mode === 'simulation' || source.mode === 'recording') {
     get('tracker-frame').removeAttribute('src');
     get('tracker-frame').hidden = true;
     get('tracker-open').hidden = true;
-    get('tracker-status').textContent = 'The official tracker is available in demo and live race modes.';
+    get('tracker-status').textContent = source.mode === 'recording' ? 'The live map is not part of the recording.'
+      : 'The official tracker is available in demo and live race modes.';
   } else try {
     const savedTracker = trackerUrl(window.t3Storage.getItem(trackerKey));
     showTracker(trackerUrl(source.viewer) ?? savedTracker ?? trackerUrl(get('tracker-frame').src));

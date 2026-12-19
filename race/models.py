@@ -9,6 +9,8 @@ class Workspace(models.Model):
         SAMPLE = "sample", "Sample static data"
         REPLAY = "simulation", "Portimão C1 practice replay (30×)"
         SHANGHAI = "shanghai", "GetRaceResults Shanghai demo"
+        PORTIMAO = "portimao", "Portimão official live timing"
+        RECORDING = "recording", "Recorded session replay"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=100)
@@ -232,3 +234,41 @@ class Acknowledgement(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["delivery", "user"], name="one_acknowledgement")]
+
+
+class TimingRecording(models.Model):
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE)
+    name = models.CharField(max_length=100)
+    started_at = models.DateTimeField(default=timezone.now)
+    stopped_at = models.DateTimeField(null=True)
+    first_frame_at = models.DateTimeField(null=True)
+    checked_at = models.DateTimeField(null=True)
+    status = models.CharField(max_length=200, blank=True)
+    session = models.CharField(max_length=512, blank=True)
+    sections = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace"], condition=models.Q(stopped_at__isnull=True),
+                                    name="one_active_timing_recording"),
+        ]
+
+
+class TimingFrame(models.Model):
+    recording = models.ForeignKey(TimingRecording, on_delete=models.CASCADE, related_name="frames")
+    offset = models.PositiveIntegerField()
+    keyframe = models.BooleanField(default=False)
+    payload = models.BinaryField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["recording", "offset"], name="one_frame_per_recording_offset"),
+        ]
+
+
+class TimingPlayback(models.Model):
+    workspace = models.OneToOneField(Workspace, on_delete=models.CASCADE, related_name="playback")
+    recording = models.ForeignKey(TimingRecording, on_delete=models.PROTECT)
+    offset = models.PositiveIntegerField(default=0)
+    speed = models.PositiveSmallIntegerField(default=1)
+    playing_since = models.DateTimeField(null=True)

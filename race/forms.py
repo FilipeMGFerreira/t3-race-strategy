@@ -18,6 +18,15 @@ class WorkspaceForm(forms.ModelForm):
         fields = ["name", "source", "car_number", "theme"]
         labels = {"car_number": "Car number", "theme": "Theme color"}
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        source = self.fields["source"]
+        if self.instance.source == Workspace.Source.RECORDING:
+            source.disabled = True
+        else:
+            source.choices = [(value, label) for value, label in source.choices
+                              if value != Workspace.Source.RECORDING]
+
     def clean_car_number(self):
         number = self.cleaned_data["car_number"]
         if not 1 <= number <= 9999:

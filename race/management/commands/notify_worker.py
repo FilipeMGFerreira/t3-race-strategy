@@ -1,11 +1,13 @@
 import os
 import time
+from threading import Event, Thread
 
 from django.core.management.base import BaseCommand
-from django.db import connection
+from django.db import OperationalError, close_old_connections, connection
 from django.db.migrations.executor import MigrationExecutor
 
 from race.settings import BASE
+from race.recordings import capture_active_recordings
 from race.telegram import Notifier, saved_token
 
 LOCK_ID = 7_248_001
@@ -54,14 +56,30 @@ def wait_for_migrations(write):
         time.sleep(3)
 
 
+def record_timing(stop, report):
+    while not stop.is_set():
+        close_old_connections()
+        try:
+            capture_active_recordings(report)
+        except OperationalError:
+            report("Recording worker lost its database connection. Retrying.")
+        finally:
+            close_old_connections()
+        stop.wait(5)
+
+
 class Command(BaseCommand):
-    help = "Publish Race Control messages to each workspace's Telegram channel."
+    help = "Capture timing recordings and publish Race Control messages to Telegram."
 
     def handle(self, **options):
         wait_for_migrations(self.stdout.write)
         # A lost database connection also loses the lock, so it ends the process and the host restarts it.
         wait_for_turn(self.stdout.write)
         fallback, token, notifier = bot_token(), None, None
+        stop = Event()
+        recorder = Thread(target=record_timing, args=(stop, self.stderr.write), daemon=True, name="timing-recorder")
+        recorder.start()
+        self.stdout.write("Timing recording worker is polling for active recordings.")
         try:
             while True:
                 # An admin can save, change or remove the token at any time.
@@ -76,3 +94,6 @@ class Command(BaseCommand):
                 time.sleep(1 if notifier else 5)
         except KeyboardInterrupt:
             self.stdout.write("Stopped.")
+        finally:
+            stop.set()
+            recorder.join(timeout=5)
