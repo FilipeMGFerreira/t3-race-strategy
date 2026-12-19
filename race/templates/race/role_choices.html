@@ -1,0 +1,11 @@
+<fieldset class="choices role-choices">
+<legend>Roles</legend>
+<p class="muted">Choose one or more. The account may do everything any of them allows.</p>
+<div>
+{% for value, label in roles %}<label><input type="checkbox" name="roles" value="{{ value }}"{% if value in field.value or keep_admin and value == "admin" %} checked{% endif %}{% if keep_admin and value == "admin" %} disabled{% endif %}>
+<span><strong>{{ label }}</strong><span>{% if value == "admin" %}Manages accounts and opens every car.{% elif value == "engineer" %}Edits strategy and manages the car.{% elif value == "driver" %}Sees their own stints. Needs a roster name on a car.{% else %}Watches the desk and Pit TV. Cannot edit.{% endif %}</span></span></label>
+{% endfor %}
+</div>
+{% if keep_admin %}<input type="hidden" name="roles" value="admin"><p class="muted">You cannot remove Admin from your own account.</p>{% endif %}
+{{ field.errors }}
+</fieldset>

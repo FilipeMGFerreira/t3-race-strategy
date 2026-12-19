@@ -218,7 +218,11 @@
     const sessionKey = (timing.session ?? 'live-waiting') + '-' + teamCar;
     const correction = (edits?.[sessionKey] || {})[car.stints?.length] || {};
     const items = [];
-    if (correction.stopAndGo) items.push({label:'Stop and go', text:'This pit stop serves a stop-and-go.'});
+    if (correction.stopAndGo) {
+      const entry = correction.entry ?? openPitEntry(car, elapsed);
+      const held = window.t3Proposal.stopAndGoConflict(timing.neutralizations, entry);
+      items.push({label:'Stop and go', text:held ? 'A stop-and-go cannot be served under SC or FCY.' : 'This pit stop serves a stop-and-go.'});
+    }
     for (const message of timing?.messages || []) {
       if (message.car !== car.no || !message.sanction) continue;
       if (!Number.isFinite(message.time) || message.time < start || message.time > elapsed) continue;
@@ -712,6 +716,7 @@
     text('car-no', '#' + teamCar);
     text('car-team', ours?.team || 'Waiting for timing');
     text('car-driver-name', ours?.driver || '—');
+    paintDriverPhoto(ours?.driver);
     const plannedRemaining = Number(readJson('portimao-24h-plan-v1')?.config?.hours) * 3600;
     const remaining = Number.isFinite(timing?.remaining) ? timing.remaining
       : Number.isFinite(plannedRemaining) ? Math.max(0, plannedRemaining - elapsed) : null;
@@ -724,6 +729,7 @@
     paintCar(cars, ours, elapsed);
     paintNotices(timing?.messages);
     fitDriverName();
+    fitFullScreen();
     noteDriverArrival();
   }
   function sessionBestSeconds(cars, skip) {
@@ -797,6 +803,16 @@
     if (pct != null) parts.push(pct + '%');
     text('race-progress-clock', parts.join(' · ') || '—');
   }
+  // Only drivers who uploaded a photo have one; a photo that fails to load stays hidden.
+  function paintDriverPhoto(driver) {
+    const photo = $('car-driver-photo');
+    const url = boot.driverPhotos?.[String(driver || '').trim()] || '';
+    if ((photo.getAttribute('src') || '') === url) return;
+    photo.hidden = !url;
+    photo.onerror = () => { photo.hidden = true; fitDriverName(); };
+    if (url) photo.src = url;
+    else photo.removeAttribute('src');
+  }
   function noteDriverArrival() {
     const name = $('car-driver-name');
     const onTrack = $('car-state').dataset.where === 'track' && name.textContent && name.textContent !== '—';
@@ -819,7 +835,8 @@
     const max = parseFloat(getComputedStyle(slot).fontSize) || 40;
     const row = slot.querySelector('.driver-who');
     name.style.fontSize = '16px';
-    const available = row.clientWidth;
+    const photo = $('car-driver-photo');
+    const available = row.clientWidth - (photo.hidden ? 0 : photo.offsetWidth + (parseFloat(getComputedStyle(row).columnGap) || 0));
     if (available < 48) return;
     let size = max;
     name.style.fontSize = size + 'px';
@@ -875,28 +892,128 @@
   }
   for (const [name, button] of Object.entries(tabs)) button.onclick = () => showView(name);
   window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
-  window.addEventListener('resize', fitDriverName);
+  window.addEventListener('resize', () => { fitDriverName(); fitFullScreen(true); });
   window.addEventListener('keydown', event => {
     if (event.key === '1') showView('car');
-    if (event.key === 'Escape' && !$('pit-modal').hidden) closePitModal();
+    if (event.key === 'Escape' && !$('pit-modal').hidden) {
+      event.preventDefault();
+      closePitModal();
+    }
   });
   $('pit-modal-close').onclick = closePitModal;
   $('pit-modal').onclick = event => {
     if (event.target === event.currentTarget) closePitModal();
   };
-  $('desk').href = boot.dashboardUrl;
+  const fullScreen = $('full-screen');
+  const browserFull = window.matchMedia('(display-mode: fullscreen)');
+  let onlyHeaders = false; // Where the browser refuses full screen, the board still fills the window.
+  let fitted = null;
+  let controlsTimer = 0;
+  function isFull() {
+    return onlyHeaders || document.fullscreenElement != null || browserFull.matches;
+  }
+  function clipped(box) {
+    return [box, ...box.querySelectorAll('.card, .status-cell, .pit-line')].some(node => node.scrollWidth > node.clientWidth + 1);
+  }
+  function largestScale(box, width, height, maxWidth) {
+    let low = .15;
+    let high = 8;
+    for (let step = 0; step < 10; step++) {
+      const scale = Math.sqrt(low * high);
+      box.style.width = Math.min(maxWidth, width / scale) + 'px';
+      if (box.offsetHeight <= height / scale && !clipped(box)) low = scale;
+      else high = scale;
+    }
+    return low;
+  }
+  function bestFit(box, layouts, width, height, maxWidth = Infinity) {
+    box.style.height = 'auto';
+    const options = layouts.map(layout => {
+      box.dataset.layout = layout;
+      return {layout, scale:largestScale(box, width, height, maxWidth)};
+    });
+    return options.reduce((best, option) => option.scale > best.scale ? option : best);
+  }
+  function applyStage(fit) {
+    const stage = $('board-stage');
+    stage.dataset.layout = fit.layout;
+    stage.style.width = window.innerWidth / fit.scale + 'px';
+    stage.style.height = window.innerHeight / fit.scale + 'px';
+    stage.style.transform = `scale(${fit.scale})`;
+  }
+  function fitFullScreen(force) {
+    if (!document.body.classList.contains('filling')) return;
+    const stage = $('board-stage');
+    const card = $('pit-modal').querySelector('.pit-modal-card');
+    const overflows = stage.scrollHeight > stage.clientHeight + 1 || clipped(stage);
+    if (force || !fitted || overflows || Date.now() - fitted.at > 5000) {
+      $('car-driver-name').style.fontSize = '22px';
+      const fit = bestFit(stage, ['wide', 'tall', 'narrow'], window.innerWidth, window.innerHeight);
+      // Small gains are ignored, so the board does not keep changing size while people read it.
+      const keep = !force && fitted && !overflows && Math.abs(fit.scale / fitted.scale - 1) < .05;
+      fitted = {...(keep ? fitted : fit), at:Date.now()};
+      applyStage(fitted);
+      fitDriverName();
+    }
+    if (!$('pit-modal').hidden) {
+      const width = window.innerWidth - 24;
+      const fit = bestFit(card, ['wide', 'tall'], width, window.innerHeight - 24, 1180);
+      card.dataset.layout = fit.layout;
+      card.style.width = Math.min(1180, width / fit.scale) + 'px';
+      card.style.transform = `translate(-50%, -50%) scale(${fit.scale})`;
+    }
+  }
+  function showControls() {
+    document.body.classList.add('controls');
+    clearTimeout(controlsTimer);
+    controlsTimer = setTimeout(() => document.body.classList.remove('controls'), 3000);
+  }
   function paintFullScreen() {
-    const on = document.fullscreenElement != null;
+    const on = isFull();
+    document.body.classList.toggle('filling', on);
     text('full-screen-label', on ? 'Exit full screen' : 'Full screen');
     setIcon('full-screen-icon', on ? 'i-exit-full' : 'i-full');
+    // The browser's own full screen (F11) can only be left with its own key.
+    fullScreen.hidden = on && !onlyHeaders && document.fullscreenElement == null;
+    fitted = null;
+    if (on) {
+      window.scrollTo(0, 0);
+      showControls();
+      fitFullScreen(true);
+      return;
+    }
+    for (const box of [$('board-stage'), $('pit-modal').querySelector('.pit-modal-card')]) {
+      box.removeAttribute('style');
+      delete box.dataset.layout;
+    }
+    fitDriverName();
   }
-  const fullScreen = $('full-screen');
-  if (!document.fullscreenEnabled) fullScreen.hidden = true;
-  fullScreen.onclick = () => {
-    const next = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-    next.catch(() => {});
+  fullScreen.onclick = async () => {
+    if (isFull()) {
+      onlyHeaders = false;
+      if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+      paintFullScreen();
+      return;
+    }
+    // Fill the window at once: some browsers refuse full screen, and others never answer.
+    onlyHeaders = true;
+    paintFullScreen();
+    try {
+      await document.documentElement.requestFullscreen();
+    } catch { /* The board keeps filling the window. */ }
   };
-  document.addEventListener('fullscreenchange', paintFullScreen);
+  document.addEventListener('fullscreenchange', () => {
+    onlyHeaders = false;
+    paintFullScreen();
+  });
+  browserFull.addEventListener('change', paintFullScreen);
+  for (const name of ['pointermove', 'pointerdown', 'keydown']) window.addEventListener(name, showControls);
+  window.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !onlyHeaders || event.defaultPrevented) return;
+    onlyHeaders = false;
+    paintFullScreen();
+  });
+  paintFullScreen();
   showView(location.hash.slice(1));
   loadState().finally(() => {
     pollTiming();

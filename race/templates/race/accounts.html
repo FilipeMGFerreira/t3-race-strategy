@@ -1,0 +1,202 @@
+{% extends "race/base.html" %}
+{% block title %}Admin · T3 Racing{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<h1>Admin</h1>
+<nav class="admin-tabs" aria-label="Admin">
+{% for key, label in goals %}
+<a href="{% url 'accounts' %}{% if key != 'users' %}?goal={{ key }}{% endif %}"{% if key == nav_goal %} aria-current="page"{% endif %}>{% include "race/action_icon.html" with icon=key %}<span>{{ label }}</span></a>
+{% endfor %}
+</nav>
+{% if notice %}<p class="banner" role="alert">{{ notice }}</p>{% endif %}
+{% if goal == "users" %}
+<section>
+<div class="section-head"><h2>Users</h2><a class="button" href="{% url 'accounts' %}?add=1">Add new user</a></div>
+<p class="muted">Choose an account to change its name, roles, email, or photo.</p>
+<ul class="account-list">
+{% for row in rows %}
+<li><a class="account-row is-user" href="{% url 'accounts' %}?goal=details&amp;user={{ row.user.pk }}">
+{% include "race/account_person.html" %}
+<span class="role-pills">{% for label in row.role_labels %}<span class="pill">{{ label }}</span>{% endfor %}</span>
+<span class="car-tags">{% for member in row.memberships %}<span>{{ member.workspace.name }}{% if member.driver_name %} · {{ member.driver_name }}{% endif %}</span>{% empty %}<span class="none">No car</span>{% endfor %}</span>
+<svg class="menu-icon chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg>
+</a></li>
+{% endfor %}
+</ul>
+</section>
+{% elif goal == "add" %}
+<section>
+<a class="card-action back-link" href="{% url 'accounts' %}">{% include "race/action_icon.html" with icon="back" %}<span>Back to users</span></a>
+<h2>Add new user</h2>
+<p class="muted">Create an account and choose its roles. There is no public signup.</p>
+<form class="stack-form" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="add">
+<input type="hidden" name="action" value="create">
+{{ create_form.non_field_errors }}
+{% for field in create_form %}{% if field.name == "roles" %}
+{% include "race/role_choices.html" %}
+{% else %}<p>{{ field.label_tag }} {{ field }}{% if field.help_text %} <span class="helptext">{{ field.help_text|safe }}</span>{% endif %}</p>
+{{ field.errors }}
+{% endif %}{% endfor %}
+<button>Create account</button>
+</form>
+</section>
+{% elif goal == "details" and selected %}
+<section>
+<a class="card-action back-link" href="{% url 'accounts' %}">{% include "race/action_icon.html" with icon="back" %}<span>Back to users</span></a>
+<div class="detail-head">
+{% include "race/avatar.html" with row=selected large=True %}
+<div>
+<h2>{% firstof selected.display_name selected.user.get_username %}</h2>
+<p><span class="role-pills">{% for label in selected.role_labels %}<span class="pill">{{ label }}</span>{% endfor %}</span> <span class="muted">{{ selected.user.get_username }}</span></p>
+<div class="car-tags">{% for member in selected.memberships %}<span>{{ member.workspace.name }}{% if member.driver_name %} · {{ member.driver_name }}{% endif %}</span>{% empty %}<span class="none">No car</span>{% endfor %}</div>
+</div>
+</div>
+<form class="stack-form" method="post" enctype="multipart/form-data">{% csrf_token %}
+<input type="hidden" name="goal" value="details">
+<input type="hidden" name="action" value="details">
+<input type="hidden" name="user" value="{{ selected.user.pk }}">
+<label>Name <input name="display_name" value="{{ details_form.display_name.value|default:'' }}" maxlength="80"></label>
+{{ details_form.display_name.errors }}
+{% if selected.user == request.user %}{% include "race/role_choices.html" with field=details_form.roles keep_admin=True %}{% else %}{% include "race/role_choices.html" with field=details_form.roles %}{% endif %}
+<p class="muted">Then choose on each car, under People, which of these roles the person has there.</p>
+<label>Email <input name="email" type="email" value="{{ details_form.email.value|default:'' }}" autocomplete="off"></label>
+{{ details_form.email.errors }}
+<label>Avatar <input name="avatar" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
+<p class="muted">PNG, JPEG, or WebP. 1.5 MB or smaller.</p>
+{{ details_form.avatar.errors }}
+{% if selected.avatar_url %}<label class="row"><input type="checkbox" name="clear_avatar"> Remove avatar</label>{% endif %}
+<button>Save details</button>
+</form>
+<div class="detail-delete">
+{% if selected.user != request.user %}
+<button type="button" class="danger with-icon" data-open="delete-account">{% include "race/action_icon.html" with icon="delete" %}<span>Delete account</span></button>
+</div>
+<dialog id="delete-account" aria-labelledby="delete-title" aria-describedby="delete-copy">
+<form method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="details">
+<input type="hidden" name="action" value="delete">
+<input type="hidden" name="user" value="{{ selected.user.pk }}">
+<h2 id="delete-title">Delete account</h2>
+<p id="delete-copy">Delete <strong>{{ selected.user.get_username }}</strong>? This removes the account and cannot be undone.</p>
+<div class="dialog-actions">
+<button type="button" class="quiet" data-close>Cancel</button>
+<button class="danger">Delete account</button>
+</div>
+</form>
+</dialog>
+<script>
+(function () {
+  var dialog = document.getElementById("delete-account");
+  var open = document.querySelector("[data-open=delete-account]");
+  if (!dialog || !open) return;
+  open.addEventListener("click", function () { dialog.showModal(); });
+  dialog.querySelector("[data-close]").addEventListener("click", function () { dialog.close(); });
+  dialog.addEventListener("click", function (event) {
+    var box = dialog.getBoundingClientRect();
+    var outside = event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+    if (outside) dialog.close();
+  });
+})();
+</script>
+{% else %}
+<p class="muted">The account you are signed in with cannot be deleted.</p>
+</div>
+{% endif %}
+</section>
+{% elif goal == "access" %}
+<section>
+<h2>Access</h2>
+<p class="muted">Permissions belong to roles. Every account with that role gets the same access, next to what its other roles allow.</p>
+<ul class="account-list">
+{% for row in access_rows %}
+<li>
+<form class="role-access" method="post" data-track aria-labelledby="access-{{ row.role }}">{% csrf_token %}
+<input type="hidden" name="goal" value="access">
+<input type="hidden" name="action" value="access">
+<input type="hidden" name="role" value="{{ row.role }}">
+<h3 id="access-{{ row.role }}">{{ row.role_label }}</h3>
+<div class="perms">
+{% for perm in row.permissions %}<label><input type="checkbox" name="{{ perm.key }}" value="1"{% if perm.on %} checked{% endif %}><span>{{ perm.label }}</span></label>
+{% endfor %}
+</div>
+<div class="role-actions"><button aria-label="Save access for {{ row.role_label }}">Save</button><button class="quiet" name="apply_defaults" value="1" aria-label="Reset {{ row.role_label }} to defaults">Reset to defaults</button></div>
+</form>
+</li>
+{% endfor %}
+</ul>
+</section>
+{% elif goal == "passwords" %}
+<section>
+<h2>Passwords</h2>
+<p class="muted">Choose an account and set a new password. The person uses it at the next sign-in.</p>
+<ul class="account-list">
+{% for row in rows %}
+<li><details class="password-row" name="password"{% if request.POST.user == row.user.pk|stringformat:"s" %} open{% endif %}>
+<summary class="account-row is-user">
+{% include "race/account_person.html" %}
+<svg class="menu-icon chevron" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg>
+</summary>
+<form class="password-form" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="passwords">
+<input type="hidden" name="action" value="password">
+<input type="hidden" name="user" value="{{ row.user.pk }}">
+<label>New password <input name="password1" type="password" autocomplete="new-password" required></label>
+<label>Confirm password <input name="password2" type="password" autocomplete="new-password" required></label>
+<button aria-label="Set password for {{ row.user.get_username }}">Set password</button>
+</form>
+</details></li>
+{% endfor %}
+</ul>
+</section>
+{% elif goal == "memberships" %}
+<section>
+<h2>Memberships</h2>
+<p class="muted">Remove an account from a car. A driver can then be attached to another car. To remove only one of their roles there, use People on that car.</p>
+{% if has_memberships %}
+<ul class="account-list">
+{% for row in rows %}{% if row.memberships %}
+<li class="account-row is-member">
+{% include "race/account_person.html" %}
+<span class="role-pills">{% for label in row.role_labels %}<span class="pill">{{ label }}</span>{% endfor %}</span>
+<ul class="member-cars">
+{% for member in row.memberships %}
+<li><span><strong>{{ member.workspace.name }}</strong> <span class="role-pills">{% for label in member.role_labels %}<span class="pill">{{ label }}</span>{% endfor %}</span>{% if member.driver_name %}<span class="person-login">Roster name: {{ member.driver_name }}</span>{% endif %}</span>
+<form method="post" data-confirm="Remove {{ row.user.get_username }}?" data-confirm-text="They lose access to {{ member.workspace.name }}. The account stays." data-confirm-button="Remove">{% csrf_token %}
+<input type="hidden" name="goal" value="memberships">
+<input type="hidden" name="action" value="detach">
+<input type="hidden" name="membership" value="{{ member.pk }}">
+<button class="quiet" aria-label="Remove {{ row.user.get_username }} from {{ member.workspace.name }}">Remove</button>
+</form></li>
+{% endfor %}
+</ul>
+</li>
+{% endif %}{% endfor %}
+</ul>
+{% else %}<p>No one is on a workspace.</p>{% endif %}
+</section>
+{% elif goal == "telegram" %}
+<section>
+<h2>Telegram bot</h2>
+<p class="muted">One bot publishes to the channels of all workspaces.</p>
+{% if bot_ready %}<p class="telegram-note is-good">Connected as <a href="https://t.me/{{ bot.username }}" target="_blank" rel="noopener noreferrer">@{{ bot.username }}</a></p>
+{% elif bot.sealed_token %}<p class="telegram-note is-bad">The saved token can no longer be read. Paste it again.</p>
+{% elif bot.username %}<p class="telegram-note">@{{ bot.username }} runs with a token set on the server. A token you save here is used instead.</p>
+{% else %}<p class="telegram-note">No bot yet. Messages wait until you save its token.</p>{% endif %}
+<form class="stack-form bot-form" method="post">{% csrf_token %}
+<input type="hidden" name="goal" value="telegram">
+<input type="hidden" name="action" value="save-bot">
+<label>{% if bot_ready %}New bot token{% else %}Bot token{% endif %} {{ bot_form.bot_token }}</label>
+<p class="muted">Copy it from <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram. It is stored encrypted and never shown again.{% if bot_ready %} If you change to another bot, make it an administrator of every channel.{% endif %}</p>
+<button>{% if bot_ready %}Replace token{% else %}Save token{% endif %}</button>
+</form>
+{% if bot.sealed_token %}
+<form class="detail-delete" method="post" data-confirm="Remove the bot token?" data-confirm-text="Telegram messages stop for every workspace until you save a token again." data-confirm-button="Remove token">{% csrf_token %}
+<input type="hidden" name="goal" value="telegram">
+<input type="hidden" name="action" value="remove-bot">
+<button class="danger with-icon">{% include "race/action_icon.html" with icon="delete" %}<span>Remove token</span></button>
+</form>
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -13,7 +13,7 @@ a one-time link that expires after 48 hours.
 - Shared inputs include both plans, ballast, actual-stint corrections, car number
   and pit-exit estimate. Dashboard layout and column widths are per browser,
   account and workspace.
-- When a teammate saves changes, use **Reload workspace** to pick them up.
+- When a teammate saves changes, use **Reload** to pick them up.
   Changes are checked every five seconds. A version check prevents conflicting
   edits to the same section from silently overwriting one another. Download an
   unsaved draft before reloading if you hit a conflict.
@@ -41,7 +41,7 @@ remaining commands. Local development uses SQLite.
 
 1. Put the files in this bundle at the root of a private Git repository.
 2. Connect that repository to Render and create a Blueprint from `render.yaml`.
-   Review the web and database plans and their recurring charges before creating them.
+   Review the web, worker and database plans and their recurring charges before creating them.
 3. After the deployment succeeds, run `python manage.py createsuperuser` in
    the web service shell to create the first account.
 4. Sign in at the generated HTTPS URL, create a practice workspace, and use
@@ -54,6 +54,59 @@ The Blueprint configures PostgreSQL, HTTPS cookie settings, application
 migrations and a health route. Set `T3_ALLOWED_HOSTS` to the permitted
 hostnames if adding a custom domain and include the Render hostname if it
 should continue to serve the site. Keep `T3_DEV` off on Render.
+
+## Telegram channel
+
+A workspace can publish its Race Control messages to a Telegram channel. Everyone
+in the workspace gets a **Subscribe on Telegram** button on Workspaces that opens the channel.
+
+1. Create a bot with [@BotFather](https://t.me/BotFather). An admin pastes its token under
+   **Admin**, **Telegram**. It is stored encrypted with `SECRET_KEY` and never shown again.
+2. Run the worker next to the web app, against the same database:
+
+```powershell
+$env:T3_DEV = "1"
+.\.venv\Scripts\python.exe manage.py notify_worker
+```
+
+3. Create the channel in Telegram and add the bot as an administrator that can post
+   messages. Private is safer: anyone can read a public channel.
+4. On Workspaces, open the gear menu and choose **Telegram channel**. Choose the
+   channel from the list, paste a private channel's invite link
+   and press **Connect**. The app sends a test message by itself, and members see
+   **Subscribe** once Telegram accepts it.
+
+The Subscribe button blinks for each person until they open the channel once.
+
+Each channel has its own language, English or Portuguese. Portuguese translates the Race
+Control phrases listed in `race/portuguese.py` and shows the original below. A message that
+is not fully recognised stays as Race Control wrote it.
+
+The worker learns about new channels from Telegram, which keeps each notice for 24 hours.
+Telegram cannot list a bot's channels, so one that got the bot earlier may be missing;
+enter the link of one of its posts under **Channel not listed?**.
+
+Engineers and admins can also write to the channel with **Send message** on the desk, next to **TV Board**.
+Those messages are marked as team messages and carry the sender's name.
+
+Under **For**, choose the whole team, all drivers or one driver. With **Ask for acknowledgement**
+on, drivers you choose see the message in their driver area until they press **Acknowledge**, and
+the sender sees who has. **Send reminder** sends it again, naming the drivers who have not.
+With it off, the message only goes to the channel.
+Every message still goes to the channel, so a message for one driver is not private.
+
+The worker picks up a token saved in the app within seconds. Without one, it reads
+`TELEGRAM_BOT_TOKEN` from the environment, or from a `.env` file in the project folder with
+the line `TELEGRAM_BOT_TOKEN=<token>`. Git ignores that file. If `SECRET_KEY` changes, paste
+the token in the app again.
+
+Messages that were already on screen when the channel is connected are not sent.
+After an interruption, messages older than ten minutes are skipped. Removing someone
+from a workspace does not remove them from the Telegram channel; do that in Telegram.
+
+On Render, `render.yaml` creates the worker as its own service, `t3-race-strategy-telegram`,
+with a separate charge, and every deploy updates it. It waits until an admin saves the bot
+token in the app. Run one worker per bot, so use another bot for local testing.
 
 ## Engineer workflow
 

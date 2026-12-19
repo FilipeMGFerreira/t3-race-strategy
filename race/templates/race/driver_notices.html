@@ -1,0 +1,48 @@
+<div id="notices" aria-live="assertive"></div>
+<p id="notices-offline" class="note" hidden>Team messages are not updating. Check the connection or reload the page.</p>
+<script>
+(function () {
+  const url = "{% url 'driver_notices' space.id %}", csrf = "{{ csrf_token }}";
+  const box = document.getElementById("notices"), offline = document.getElementById("notices-offline");
+  let shown = "", saving = false;
+  function paint(notices) {
+    const next = JSON.stringify(notices);
+    if (next === shown) return;
+    shown = next;
+    box.replaceChildren(...notices.map(function (notice) {
+      const card = document.createElement("section"), title = document.createElement("strong");
+      const text = document.createElement("p"), button = document.createElement("button");
+      card.className = "notice";
+      const clock = function (at) { return new Date(at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
+      title.textContent = "Message from the team · " + clock(notice.at) + (notice.reminded.length ? " · 🔔 Reminder " + clock(notice.reminded[0]) : "");
+      text.textContent = notice.text;
+      text.translate = false;
+      button.type = "button";
+      button.textContent = "Acknowledge";
+      button.addEventListener("click", async function () {
+        button.disabled = saving = true;
+        button.textContent = "Saving…";
+        await sync({method: "POST", headers: {"X-CSRFToken": csrf}, body: new URLSearchParams({id: notice.id})});
+        saving = false;
+        button.disabled = false;
+        button.textContent = "Acknowledge";
+      });
+      card.append(title, text, button);
+      return card;
+    }));
+  }
+  async function sync(options) {
+    try {
+      const response = await fetch(url, {cache: "no-store", signal: AbortSignal.timeout(8000), ...options});
+      if (!response.ok) throw new Error(response.status);
+      const data = await response.json();
+      if (options || !saving) paint(data.notices);
+      offline.hidden = true;
+    } catch {
+      offline.hidden = false;
+    }
+  }
+  sync();
+  setInterval(function () { if (!saving) sync(); }, 5000);
+})();
+</script>
