@@ -200,9 +200,12 @@ class PublicSession:
             self.heat = {}
         if renamed or restarted:
             self.reset()
+            self.heat.pop("r", None)
         kept = {key: value for key, value in data.items() if value is not None}
         if known and not renamed and not start:
             kept.pop("s", None)
+        if "r" in kept:
+            kept["read"] = kept.get("q")  # When the running clock showed this time.
         self.heat.update(kept)
         self.first_start = self.first_start or whole(self.heat.get("s"))
         if "f" in kept:
@@ -498,8 +501,11 @@ class PublicSession:
             neutralizations=neutral, messages=self.message_rows(start, elapsed),
             running=flag not in ("Red", "Finished", None) and self.status == CONNECTED,
         )
-        if end and end > start:
-            result.update(duration=elapsed(end), remaining=max(0, (end - now) / SECOND))
+        left = self.to_go(now)
+        if left is None and end and end > start:
+            left = max(0, end - now)
+        if left is not None:
+            result.update(duration=elapsed(now + left), remaining=left / SECOND)
         if age > 20 and result["running"]:
             result["clockAge"] = min(45, age)
             result["elapsed"] = max(0, result["elapsed"] - result["clockAge"])
@@ -509,6 +515,13 @@ class PublicSession:
         self.add_track_order(cars, now)
         result["cars"] = cars
         return result
+
+    def to_go(self, now):
+        """The page's "To go": the session's length minus its own running clock, which Race Control can hold."""
+        length, shown, read = (whole(self.heat.get(key)) for key in ("lt", "r", "read"))
+        if not length or length < 0 or shown is None or not read:
+            return None
+        return max(0, length - shown - (0 if self.heat.get("h") else now - read))
 
     def car_row(self, row, elapsed, neutral):
         number = whole(self.value(row, "startnumber"))

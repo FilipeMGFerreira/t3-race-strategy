@@ -796,7 +796,6 @@
     const parts = [];
     if (Number.isFinite(elapsed) && timing) parts.push(clock(elapsed) + ' elapsed');
     if (Number.isFinite(remaining)) parts.push(clock(remaining) + ' left');
-    if (timing?.clock?.stopped) parts.push('clock stopped');
     if (pct != null) parts.push(pct + '%');
     text('race-progress-clock', parts.join(' · ') || '—');
   }

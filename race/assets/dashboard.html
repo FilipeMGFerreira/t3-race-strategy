@@ -341,7 +341,7 @@ table:has(> #control-messages) td:nth-child(4){white-space:normal;min-width:15re
 <div><h2 id="desk-clock-heading">Remaining time</h2>
 <strong class="race-status-value" id="desk-remaining">—</strong>
 <div class="desk-state" id="desk-clock-state" role="status">Waiting for timing data.</div>
-<div class="desk-row" id="clock-buttons" hidden><button type="button" id="clock-stop">Stop</button><button type="button" id="clock-resume">Resume</button><button type="button" id="clock-edit">Edit</button><button type="button" id="clock-auto" hidden>Back to automatic</button></div>
+<div class="desk-row" id="clock-buttons" hidden><button type="button" id="clock-edit">Edit</button><button type="button" id="clock-auto" hidden>Back to automatic</button></div>
 <form class="desk-row" id="clock-form" hidden><label>Remaining (HH:MM:SS)<input id="clock-value" inputmode="numeric" autocomplete="off" required></label><button>Set time</button><button type="button" id="clock-cancel">Cancel</button></form>
 <p class="warning" id="clock-error" role="alert" hidden></p></div>
 <div><h2 id="desk-driver-heading">Driver on car</h2>
@@ -3218,11 +3218,11 @@ render();
     const overrides = actualEdits['penalty-totals:'+scope] ?? {};
     const editable = typeFilter === 'all' && (!liveMode || Boolean(scope));
     const totals = new Map(cars.map(car=>[car.no,{count:0,seconds:0,stopAndGo:0,last:null}]));
-    for (const {car,sanction,status,time,feedTime} of liveMode ? messages : [...messages,...limits]) {
+    for (const {car,sanction,status,time} of liveMode ? messages : [...messages,...limits]) {
       const total = totals.get(car);
       if (!total || !sanction || status === 'Rescinded' || (typeFilter !== 'all' && typeFilter !== sanction.type)) continue;
       total.count++;
-      const epoch = penaltyEpoch(feedTime ?? time);
+      const epoch = penaltyEpoch(time);
       if (epoch != null) total.last = Math.max(total.last ?? epoch,epoch);
       if (sanction.type === 'time') total.seconds += sanction.seconds;
       if (sanction.type === 'stop-and-go') total.stopAndGo++;
@@ -3266,8 +3266,8 @@ render();
     get('race-remaining').textContent = Number.isFinite(remaining) ? clock(remaining) : '—';
     const remainingLabel = get('race-remaining-label');
     const raceClock = liveMode ? liveSnapshot.clock : null;
-    remainingLabel.textContent = raceClock?.stopped ? 'Remaining · stopped' : liveMode && !fromFeed && liveElapsed ? 'Remaining · est.' : 'Remaining';
-    remainingLabel.title = raceClock?.raceSeconds != null ? 'Set manually' : fromFeed ? 'Reported by TeamStream' : 'Planned race duration minus elapsed time';
+    remainingLabel.textContent = liveMode && !fromFeed && liveElapsed ? 'Remaining · est.' : 'Remaining';
+    remainingLabel.title = raceClock?.raceSeconds != null ? 'Set manually' : fromFeed ? 'From the timing feed' : 'Planned race duration minus elapsed time';
     const progress = get('race-progress');
     const total = fromFeed ? liveSnapshot.duration ?? raceElapsed+remaining : plannedDuration;
     progress.hidden = !total;
@@ -3302,7 +3302,7 @@ render();
       car:(a,b)=>timeOrder(a.car,b.car,false),type:(a,b)=>a.type.localeCompare(b.type)
     }[order];
     if (compare) rows.sort((a,b)=>compare(a,b) || timeOrder(a.time,b.time,true));
-    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.feedTime ?? item.time),item.car==null ? 'All cars' : '#'+item.car,
+    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.time),item.car==null ? 'All cars' : '#'+item.car,
       item.type,item.text,item.ref],item.car===teamCar));
     if (!rows.length) addLiveRow(messageBody,['—','—','—','No messages match these filters','—']);
   }
@@ -4101,27 +4101,22 @@ render();
   let clockBusy = false;
   function paintClockDesk() {
     const clockState = liveSnapshot.clock;
+    const edited = clockState?.raceSeconds != null;
     const remaining = remainingNow();
     setText(get('desk-remaining'),remaining == null ? '—' : clock(remaining));
     const state = get('desk-clock-state');
     const [kind,message] = !liveMode ? ['','Sample data has a fixed clock.']
       : remaining == null ? ['','Waiting for timing data.']
-      : clockState?.reason === 'red' ? ['stopped','Stopped by the red flag · resumes on green']
-      : clockState?.reason === 'manual' ? ['stopped','Stopped manually · press Resume to continue']
       : liveSnapshot.flag === 'Finished' ? ['','Race finished']
-      : source.mode === 'recording' ? ['','Follows the replay']
-      : !liveSnapshot.running ? ['','Timing is not running']
-      : ['running',clockState?.manual ? 'Running · adjusted manually' : 'Running · automatic'];
+      : ['running',edited ? 'Set manually' : 'From the timing feed'];
     state.dataset.state = kind;
     setText(state,message);
     const editable = Boolean(source.clockUrl);
     get('clock-buttons').hidden = !editable || !get('clock-form').hidden;
     const ready = remaining != null && Boolean(clockState) && !clockBusy;
-    get('clock-stop').disabled = !ready || clockState.stopped;
-    get('clock-resume').disabled = !ready || !clockState.stopped;
     get('clock-edit').disabled = !ready;
     get('clock-auto').disabled = !ready;
-    get('clock-auto').hidden = !clockState?.manual;
+    get('clock-auto').hidden = !edited;
   }
   async function changeClock(body) {
     if (clockBusy) return false;
@@ -4150,12 +4145,10 @@ render();
       get('clock-value').select();
     } else get('clock-edit').focus();
   }
-  get('clock-stop').onclick = () => changeClock({action:'stop'});
-  get('clock-resume').onclick = () => changeClock({action:'resume'});
   get('clock-edit').onclick = () => editClock(true);
   get('clock-cancel').onclick = () => editClock(false);
   get('clock-auto').onclick = () => {
-    if (confirm('Clear the manual clock changes and follow the timing feed and flags?')) changeClock({action:'auto'});
+    if (confirm('Clear the time set by hand and follow the timing feed?')) changeClock({action:'auto'});
   };
   get('clock-value').oninput = () => get('clock-value').setCustomValidity('');
   get('clock-form').onsubmit = async event => {

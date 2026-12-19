@@ -36,7 +36,7 @@ from .models import (
 from .settings import BASE
 from .models import TimingPlayback, TimingRecording
 from .portimao import VIEWER as PORTIMAO_VIEWER, portimao_snapshot
-from .raceclock import KEY as CLOCK_KEY, ClockError, change_clock, in_race_time
+from .raceclock import KEY as CLOCK_KEY, ClockError, change_clock, with_clock
 from .recordings import (
     RECORDABLE, SAVED, SPEEDS, STALE, cover_for_worker, create_playback, playback_offset, recorded_snapshot,
     recording_status, stop_recording,
@@ -605,7 +605,7 @@ def timing(request, workspace_id):
     gate = access(request, workspace_id)
     space = gate.workspace
     snapshot = feed_snapshot(space)
-    data = in_race_time(snapshot, space)
+    data = with_clock(snapshot, space)
     if space.source in RECORDABLE:
         cover_for_worker(space, snapshot)
         if gate.can_view_desk:
@@ -625,7 +625,7 @@ def posted_json(request):
 @never_cache
 @require_POST
 def race_clock(request, workspace_id):
-    """Stop, resume or set the race clock, or give it back to the flags."""
+    """Set the remaining time, or give it back to the timing."""
     gate = access(request, workspace_id)
     if not gate.can_edit:
         return JsonResponse({"error": "Read-only access."}, status=403)
@@ -635,7 +635,7 @@ def race_clock(request, workspace_id):
         change_clock(gate.workspace, snapshot, body.get("action"), request.user, body.get("remaining"))
     except ClockError as error:
         return JsonResponse({"error": str(error)}, status=400)
-    return JsonResponse({"clock": in_race_time(snapshot, gate.workspace)["clock"]})
+    return JsonResponse({"clock": with_clock(snapshot, gate.workspace)["clock"]})
 
 
 def start_recording(workspace_id, name):

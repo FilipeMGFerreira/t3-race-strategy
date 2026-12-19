@@ -112,11 +112,10 @@ token in the app. Run one worker per bot, so use another bot for local testing.
 
 The top of the Strategy page holds the controls used during a race.
 
-- **Remaining time** follows the timing and the flags. A red flag stops race time, and the next green flag
-  starts it again; a safety car in between does not. Elapsed time, stints, laps and pit visits all leave out the stopped time.
-- **Stop** holds the clock until someone presses **Resume**, also through a green flag. **Resume** during a red
-  flag restarts the clock early. **Edit** sets the remaining time, and the live strategy then plans for that race
-  length. **Back to automatic** clears all of these. Changes apply to everyone in the workspace and to one timing session.
+- **Remaining time** is what the timing reports. With the public timing page it is the page's own "To go", which
+  stands still whenever Race Control holds that clock. The app itself does nothing to the time under a red flag.
+- **Edit** sets the remaining time, and the live strategy then plans for that race length. It counts down from there,
+  for everyone in the workspace and for one timing session. **Back to automatic** returns to the timing.
 - **Driver on car** sets the driver of the current stint. While the car is in the pits it sets the next stint's driver.
 - **Session recording** shows what was really saved, and when. The worker saves timing every 10 seconds. If it
   is not running, any open desk or Pit TV does, and the desk warns about it. When the timing moves to
