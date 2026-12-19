@@ -123,6 +123,10 @@
   function isPenalty(message) {
     return Boolean(message?.sanction) || /penalty/i.test(message?.type || '');
   }
+  // A penalty can name several cars, and its reason can name others.
+  function isFor(message, car) {
+    return (message.sanction?.cars ?? message.cars ?? [message.car]).includes(car.no);
+  }
   function messageKey(message) {
     return String(message?.ref || [message?.time, message?.car, message?.text].join('|'));
   }
@@ -139,7 +143,7 @@
   function stintPenalties(car, stint, messages) {
     const {start,end} = stint;
     return (messages || []).filter(message => {
-      if (!isPenalty(message) || message.car !== car.no || !Number.isFinite(message.time)) return false;
+      if (!isPenalty(message) || !isFor(message, car) || !Number.isFinite(message.time)) return false;
       return message.time >= start && message.time <= end;
     });
   }
@@ -222,7 +226,7 @@
       items.push({label:'Stop and go', text:held ? 'A stop-and-go cannot be served under SC or FCY.' : 'This pit stop serves a stop-and-go.'});
     }
     for (const message of timing?.messages || []) {
-      if (message.car !== car.no || !message.sanction) continue;
+      if (!message.sanction || !isFor(message, car)) continue;
       if (!Number.isFinite(message.time) || message.time < start || message.time > elapsed) continue;
       items.push({label:penaltyLabel(message), text:message.text || ''});
     }

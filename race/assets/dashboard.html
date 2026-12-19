@@ -2638,7 +2638,7 @@ render();
 <h2>Team penalty totals</h2>
 <div class="control-filters">
 <label>Car<select id="penalty-car"><option value="all">All cars</option></select></label>
-<label>Penalty type<select id="penalty-type"><option value="all">All penalties</option><option value="time">Time penalty</option><option value="stop-and-go">Stop and Go</option></select></label>
+<label>Penalty type<select id="penalty-type"><option value="all">All penalties</option><option value="time">Time penalty</option><option value="drive-through">Drive-through</option><option value="stop-and-go">Stop and Go</option></select></label>
 <label>Minimum penalties<input id="penalty-min" type="number" min="0" step="1" value="0"></label>
 <label>Order<select id="penalty-order"><option value="race">Race position</option><option value="latest">Latest penalty first</option><option value="earliest">Earliest penalty first</option><option value="car">Car number</option><option value="most">Most penalties</option><option value="fewest">Fewest penalties</option></select></label>
 </div>
@@ -3245,7 +3245,8 @@ render();
     const overrides = actualEdits['penalty-totals:'+scope] ?? {};
     const editable = typeFilter === 'all' && (!liveMode || Boolean(scope));
     const totals = new Map(cars.map(car=>[car.no,{count:0,seconds:0,stopAndGo:0,last:null}]));
-    for (const {car,sanction,status,time} of liveMode ? messages : [...messages,...limits]) {
+    const given = (liveMode ? messages : [...messages,...limits]).flatMap(item=>penalisedCars(item).map(car=>({...item,car})));
+    for (const {car,sanction,status,time} of given) {
       const total = totals.get(car);
       if (!total || !sanction || status === 'Rescinded' || (typeFilter !== 'all' && typeFilter !== sanction.type)) continue;
       total.count++;
@@ -3260,7 +3261,7 @@ render();
       const manual = overrides[car.no] ?? {};
       const visibleManual = typeFilter === 'all' ? manual
         : typeFilter === 'stop-and-go' ? {count:manual.stopAndGo,stopAndGo:manual.stopAndGo}
-        : {seconds:manual.seconds};
+        : typeFilter === 'time' ? {seconds:manual.seconds} : {};
       const count = visibleManual.count ?? automatic.count;
       const last = visibleManual.last ?? automatic.last;
       return {car,pos:index+1,automatic,visibleManual,count,last};
@@ -3288,6 +3289,13 @@ render();
     const liveElapsed = !liveMode || Number.isFinite(liveSnapshot.elapsed);
     const plannedDuration = raceDuration(raceConfig());
     const fromFeed = liveMode && Number.isFinite(liveSnapshot.remaining);
+  // A message can name several cars, and the reason for a penalty can name others.
+  function messageCars(item) {
+    return item.cars ?? (item.car == null ? [] : [item.car]);
+  }
+  function penalisedCars(item) {
+    return item.sanction?.cars ?? messageCars(item);
+  }
     const remaining = fromFeed ? liveSnapshot.remaining : liveElapsed ? Math.max(0,plannedDuration-raceElapsed) : null;
     get('race-elapsed').textContent = liveElapsed ? clock(raceElapsed) : '—';
     get('race-remaining').textContent = Number.isFinite(remaining) ? clock(remaining) : '—';
@@ -3309,7 +3317,7 @@ render();
     indicator.title = liveMode ? liveSnapshot.flagSource ?? 'Waiting for a track-state update' : 'Simulated track state';
     const latest = raceControlLog().find(item => item.time == null || item.time <= raceElapsed);
     get('race-message-heading').textContent = 'Latest Race Control message' + (latest?.time != null ? ' · '+clock(latest.time) : '');
-    get('race-last-message').textContent = latest ? (latest.car == null ? '' : '#'+latest.car+' · ')+latest.text : 'No messages yet';
+    get('race-last-message').textContent = latest ? [messageCars(latest).map(car=>'#'+car).join(', '),latest.text].filter(Boolean).join(' · ') : 'No messages yet';
   }
   function paintControlPage(prefix) {
     const panel = id=>get(prefix+id);
@@ -3320,8 +3328,8 @@ render();
     const messageBody = panel('control-messages');
     messageBody.replaceChildren();
     const rows = raceControlLog().filter(item => {
-      const matchesCar = carFilter==='all' || (carFilter==='ours' && (item.car==null || item.car===teamCar)) ||
-        (carFilter==='general' && item.car==null) || (item.car!=null && carFilter===String(item.car));
+      const matchesCar = carFilter==='all' || (carFilter==='ours' && (!messageCars(item).length || messageCars(item).includes(teamCar))) ||
+        (carFilter==='general' && !messageCars(item).length) || messageCars(item).some(car=>carFilter===String(car));
       return matchesCar && (typeFilter==='all' || item.type===typeFilter);
     });
     const compare = {
@@ -3329,8 +3337,8 @@ render();
       car:(a,b)=>timeOrder(a.car,b.car,false),type:(a,b)=>a.type.localeCompare(b.type)
     }[order];
     if (compare) rows.sort((a,b)=>compare(a,b) || timeOrder(a.time,b.time,true));
-    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.time),item.car==null ? 'All cars' : '#'+item.car,
-      item.type,item.text,item.ref],item.car===teamCar));
+    rows.forEach(item=>addLiveRow(messageBody,[deliveredAt(item.time),messageCars(item).map(car=>'#'+car).join(', ') || 'All cars',
+      item.type,item.text,item.ref],messageCars(item).includes(teamCar)));
     if (!rows.length) addLiveRow(messageBody,['—','—','—','No messages match these filters','—']);
   }
   function paintStopAndGoHold() {
@@ -3762,7 +3770,7 @@ render();
       neutralizations.find(period=>elapsed>=period.from && elapsed<period.to)?.label ?? 'Green';
     if (state === 'Unknown') stateTrack.classList.remove('race-strategy-track-state');
     get('strategy-track-state').textContent = 'Current track state · '+state;
-    const notices = raceControlLog().filter(item=>item.car != null && Number.isFinite(item.time) &&
+    const notices = raceControlLog().filter(item=>penalisedCars(item).length && Number.isFinite(item.time) &&
       item.time >= 0 && item.time <= elapsed && item.status !== 'Rescinded' &&
       (item.sanction || /penalty/i.test(item.type ?? '')));
     function addBar(track,start,end,name,detail,className) {
@@ -3807,7 +3815,7 @@ render();
         pitLabel.style.left = Math.max(4,Math.min(96,position((first+last)/2)))+'%';
         track.append(pitLabel);
       }
-      for (const notice of notices.filter(item=>item.car === car.no && item.time >= from && item.time <= to)) {
+      for (const notice of notices.filter(item=>penalisedCars(item).includes(car.no) && item.time >= from && item.time <= to)) {
         const marker = document.createElement('span');
         marker.className = 'race-strategy-penalty';
         marker.style.left = position(notice.time)+'%';
