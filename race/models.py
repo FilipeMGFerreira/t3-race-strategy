@@ -332,3 +332,18 @@ class TimingPlayback(models.Model):
     offset = models.PositiveIntegerField(default=0)
     speed = models.PositiveSmallIntegerField(default=1)
     playing_since = models.DateTimeField(null=True)
+
+
+class LiveTimingCar(models.Model):
+    """The laps and stops of one car in one heat, as seen on the public timing page."""
+    event = models.CharField(max_length=100)
+    heat = models.CharField(max_length=200)
+    start = models.BigIntegerField()
+    number = models.PositiveIntegerField()
+    state = models.JSONField()
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["event", "heat", "start", "number"], name="one_live_car_per_heat"),
+        ]

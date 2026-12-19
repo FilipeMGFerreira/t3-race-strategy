@@ -31,12 +31,10 @@ class RecordingTests(TestCase):
         self.assertRedirects(response, self.route)
         return TimingRecording.objects.get(workspace=self.space)
 
-    def test_official_viewer_and_waiting_for_credentials(self):
+    def test_official_viewer_and_timing(self):
         self.assertContains(self.client.get(reverse("dashboard", args=[self.space.pk])),
                             "https://livetiming.getraceresults.com/autodromodoalgarve")
         route = reverse("timing", args=[self.space.pk])
-        with patch.dict("os.environ", {"PORTIMAO_TEAMSTREAM_HOST": "", "PORTIMAO_TEAMSTREAM_KEY": ""}):
-            self.assertIn("credentials required", self.client.get(route).json()["status"])
         snapshot = self.snapshot(300, [])
         with patch("race.views.portimao_snapshot", return_value=snapshot):
             self.assertEqual(self.client.get(route).json(), snapshot)
