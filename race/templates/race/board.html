@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pit TV</title>
+{% include "race/site_head.html" %}<title>Pit TV · T3 Racing</title>
 <style>
 {{ theme_style|safe }}
 {% include "race/header_styles.html" %}
@@ -26,7 +26,7 @@ body.stale .readout{opacity:.38}
 .back:focus-visible{outline:3px solid var(--text);outline-offset:3px}
 .back .menu-icon{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .views{display:flex;gap:8px;margin-left:auto}
-.views button,.full{display:inline-flex;align-items:center;gap:.4em;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
+.views button,.full{display:inline-flex;align-items:center;gap:.4em;min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem "Segoe UI",system-ui,sans-serif;cursor:pointer}
 .views button .ico,.full .ico{width:1.15rem;height:1.15rem}
 .views button:hover:not([aria-pressed="true"]),.full:hover{border-color:var(--accent)}
 .views button[aria-pressed="true"]{background:var(--accent);color:var(--ink);border-color:var(--accent)}
@@ -62,8 +62,10 @@ body.stale .readout{opacity:.38}
 #window-cell[data-state="pit"] .status-value{color:var(--warn)}
 body.flag-flash #track-status{animation:flash .7s ease}
 @keyframes flash{50%{filter:brightness(1.7)}}
-.service-banner{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:14px 22px;padding:10px 18px;background:#1c160e;color:var(--warn)}
-.service-banner strong,.svc,.svc-clock{display:inline-flex;align-items:center;gap:.4em;font:800 clamp(1.45rem,2.6vw,2.3rem)/1 inherit;letter-spacing:.05em;text-transform:uppercase}
+.views:not(:has(button + button)){display:none}
+.views:not(:has(button + button)) + #feed-status{margin-left:auto}
+.service-banner{margin:12px 12px 0;border-radius:14px;display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:14px 22px;padding:10px 18px;background:#1c160e;color:var(--warn)}
+.service-banner strong,.svc,.svc-clock{display:inline-flex;align-items:center;gap:.4em;font:800 clamp(1.45rem,2.6vw,2.3rem)/1 "Segoe UI",system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase}
 .svc-clock{letter-spacing:0;font-variant-numeric:tabular-nums}
 .svc .ico{width:1.15em;height:1.15em}
 .service-banner[data-urge="ready"]{background:#e2b56a;color:#1a1204;animation:svc-ready 1.6s ease-in-out infinite}
@@ -246,7 +248,7 @@ main{flex:1 0 auto;display:flex;flex-direction:column;padding:12px}
 .pit-modal-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
 #pit-modal-title{font-size:clamp(1.1rem,1.6vw,1.4rem);color:var(--warn);animation:service-flash 1s steps(2,end) infinite}
 #pit-modal-title .ico{color:var(--warn)}
-#pit-modal-close{min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem inherit;cursor:pointer}
+#pit-modal-close{min-height:52px;padding:0 18px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--text);font:700 1.05rem "Segoe UI",system-ui,sans-serif;cursor:pointer}
 #pit-modal-close:hover{border-color:var(--accent)}
 #pit-modal-close:focus-visible{outline:3px solid var(--text);outline-offset:3px}
 .pit-elapsed{display:flex;align-items:flex-start;justify-content:space-between;gap:28px;margin-top:8px}
@@ -383,6 +385,7 @@ body.filling .pit-modal-card[data-layout="tall"] .pit-modal-grid{grid-template-c
   body:not(.filling) .status-cell{padding:10px 12px;min-width:0}
   body:not(.filling) .status-cell .kicker{font-size:.8rem;letter-spacing:.04em}
   body:not(.filling) #track-status,body:not(.filling) .status-cell .hero{font-size:1.6rem;overflow-wrap:anywhere}
+  body:not(.filling) #flag-label{font-size:clamp(1.2rem,5.6vw,2rem);white-space:nowrap}
   body:not(.filling) #window-cell{grid-column:1 / -1}
   body:not(.filling) .facts{grid-template-columns:1fr 1fr}
 }

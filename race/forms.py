@@ -111,25 +111,31 @@ class TelegramChannelForm(forms.Form):
 INVITE_ROLES = (Profile.Role.ENGINEER, Profile.Role.DRIVER, Profile.Role.GUEST)
 
 
+class RolesField(forms.MultipleChoiceField):
+    """One or more roles, as checkboxes."""
+
+    widget = forms.CheckboxSelectMultiple
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("choices", Profile.Role.choices)
+        super().__init__(error_messages={"required": "Choose at least one role."}, **kwargs)
+
+
 class InvitationForm(forms.Form):
-    role = forms.ChoiceField(choices=[(role.value, role.label) for role in INVITE_ROLES])
+    roles = RolesField(choices=[(role.value, role.label) for role in INVITE_ROLES], initial=[Profile.Role.ENGINEER])
 
 
 class AddByRoleForm(forms.Form):
-    user = forms.ModelChoiceField(queryset=User.objects.none(), label="Account")
+    user = forms.ModelChoiceField(queryset=User.objects.none(), label="Account", empty_label="Choose an account")
 
-    def __init__(self, *args, role=None, **kwargs):
+    def __init__(self, *args, role, **kwargs):
         super().__init__(*args, **kwargs)
         self.role = role
 
     def clean_user(self):
         user = self.cleaned_data["user"]
-        profile = getattr(user, "profile", None)
-        role = profile.role if profile else ""
-        if self.role and role != self.role:
+        if self.role not in Profile.ensure(user).role_values:
             raise forms.ValidationError(f"Choose a {Profile.Role(self.role).label.lower()} account.")
-        if role not in {Profile.Role.ENGINEER, Profile.Role.DRIVER, Profile.Role.GUEST}:
-            raise forms.ValidationError("Choose an engineer, driver, or guest account.")
         return user
 
 
@@ -147,15 +153,6 @@ class AddDriverForm(AddByRoleForm):
         return name
 
 
-# Kept for older call sites / tests that still import the name.
-AddMemberForm = AddByRoleForm
-
-
-class AccountRoleForm(forms.Form):
-    user = forms.ModelChoiceField(queryset=User.objects.none(), label="", widget=forms.HiddenInput)
-    role = forms.ChoiceField(choices=Profile.Role.choices)
-
-
 class RoleAccessForm(forms.Form):
     role = forms.ChoiceField(choices=Profile.Role.choices, widget=forms.HiddenInput)
     can_edit = forms.BooleanField(required=False, label="Edit strategy")
@@ -169,17 +166,18 @@ class RoleAccessForm(forms.Form):
 
 
 class CreateAccountForm(UserCreationForm):
-    role = forms.ChoiceField(choices=Profile.Role.choices, initial=Profile.Role.GUEST)
+    roles = RolesField(initial=[Profile.Role.GUEST])
 
     def save(self, commit=True):
         user = super().save(commit=commit)
         if commit:
-            Profile.ensure(user, self.cleaned_data["role"])
+            Profile.ensure(user, *self.cleaned_data["roles"])
         return user
 
 
 class AccountDetailsForm(forms.Form):
     display_name = forms.CharField(max_length=80, required=False, label="Name")
+    roles = RolesField()
     email = forms.EmailField(required=False)
     avatar = forms.FileField(required=False, label="Avatar")
     clear_avatar = forms.BooleanField(required=False, label="Remove avatar")

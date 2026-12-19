@@ -1,11 +1,43 @@
 {% extends "race/base.html" %}
 {% block title %}Invite · {{ space.name }} · T3 Racing{% endblock %}
 {% block content %}
-<section><h1>Invite someone to {{ space.name }}</h1>
-{% if link %}<p>Copy this single-use link. It expires in 48 hours. A driver invite creates an account only — associate that driver with this car’s strategy on People afterwards. A guest invite is view-only.</p>
-<input aria-label="Invitation link" readonly value="{{ link }}" style="width:95%">
-{% else %}<form method="post">{% csrf_token %}{{ form.as_p }}
-<p class="muted">Engineers can edit strategy. Drivers attach to one car. Guests are viewers only.</p>
-<button>Create invite link</button></form>{% endif %}
+<a class="page-back" href="{% url 'members' space.id %}">{% include "race/action_icon.html" with icon="back" %}<span>People</span></a>
+<h1>Invite someone to {{ space.name }}</h1>
+<section>
+{% if link %}
+<h2>Invite link ready</h2>
+<p>Send it to one person. It works once and expires in 48 hours.</p>
+<div class="copy-row">
+<input id="invite-link" aria-label="Invitation link" readonly value="{{ link }}">
+<button type="button" id="copy-link">Copy link</button>
+</div>
+{% if for_driver %}<p class="muted">Afterwards, add the driver to this car on People with their roster name.</p>{% endif %}
+<a href="{% url 'invite' space.id %}">Create another link</a>
+<script>
+(function () {
+  const field = document.getElementById("invite-link"), button = document.getElementById("copy-link");
+  field.addEventListener("focus", function () { field.select(); });
+  button.addEventListener("click", async function () {
+    let copied = true;
+    try { await navigator.clipboard.writeText(field.value); }
+    catch { field.select(); copied = document.execCommand("copy"); }
+    button.textContent = copied ? "Copied" : "Press Ctrl+C";
+    setTimeout(function () { button.textContent = "Copy link"; }, 2500);
+  });
+})();
+</script>
+{% else %}
+<form method="post">{% csrf_token %}
+<fieldset class="choices">
+<legend>What will they do? Choose one or more.</legend>
+{% for value, label in form.roles.field.choices %}
+<label><input type="checkbox" name="roles" value="{{ value }}"{% if value in form.roles.value %} checked{% endif %}>
+<span><strong>{{ label }}</strong><span>{% if value == "engineer" %}Edits strategy and manages the car.{% elif value == "driver" %}Sees their own stints. You add them to the car once the account exists.{% else %}Watches the desk and Pit TV. Cannot edit.{% endif %}</span></span></label>
+{% endfor %}
+</fieldset>
+{{ form.roles.errors }}
+<button>Create invite link</button>
+</form>
+{% endif %}
 </section>
 {% endblock %}

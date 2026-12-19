@@ -1,13 +1,20 @@
 from django.contrib.auth.views import LogoutView
 from django.urls import path
 from django.views.decorators.cache import never_cache
-from . import views
+from . import language, views
 
 urlpatterns = [
     path("", views.workspaces, name="workspaces"),
     path("login/", never_cache(views.SignIn.as_view()), name="login"),
     path("logo.png", views.brand_logo, name="logo"),
+    path("favicon.ico", views.site_icon, {"name": "favicon.ico"}, name="favicon"),
+    path("apple-touch-icon.png", views.site_icon, {"name": "apple-touch-icon.png"}),
+    path("icon-192.png", views.site_icon, {"name": "icon-192.png"}),
+    path("icon-512.png", views.site_icon, {"name": "icon-512.png"}),
+    path("site.webmanifest", views.site_manifest, name="manifest"),
     path("logout/", LogoutView.as_view(), name="logout"),
+    path("language/", language.set_language, name="set_language"),
+    path("language/pt.js", language.language_script, name="language_script"),
     path("health/", views.health, name="health"),
     path("workspaces/<uuid:workspace_id>/", views.dashboard, name="dashboard"),
     path("workspaces/<uuid:workspace_id>/board/", views.board, name="board"),

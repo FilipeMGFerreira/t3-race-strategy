@@ -5,7 +5,7 @@ from race.models import Profile
 
 
 class Command(BaseCommand):
-    help = "Give an existing account the admin role."
+    help = "Give an existing account the admin role, next to the roles it has."
 
     def add_arguments(self, parser):
         parser.add_argument("username")
@@ -16,5 +16,6 @@ class Command(BaseCommand):
             user = User.objects.get(username=username)
         except User.DoesNotExist:
             raise CommandError(f"No account is named {username}.") from None
-        Profile.ensure(user, Profile.Role.ADMIN)
+        profile = Profile.ensure(user)
+        profile.set_roles({*profile.role_values, Profile.Role.ADMIN})
         self.stdout.write(f"{user.get_username()} is an admin.")

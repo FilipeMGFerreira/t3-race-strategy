@@ -3,6 +3,7 @@
 (function () {
   const dialog = document.getElementById("telegram-dialog"), body = document.getElementById("telegram-body");
   let url = "", subscribe = "", timer = 0;
+  const received = {}; // As sent by the server: the page may show it translated.
   function link() { return body.querySelector("#telegram-status")?.dataset.subscribe; }
   function settings() { return body.querySelector(".telegram-settings"); }
   function ask(open) {
@@ -14,7 +15,9 @@
     // Only these parts are refreshed, so anything being typed stays.
     for (const id of ["#telegram-status", "#telegram-found"]) {
       const old = body.querySelector(id), fresh = next.querySelector(id);
-      if (old && fresh && !old.isEqualNode(fresh)) old.replaceWith(fresh);
+      if (!old || !fresh || received[id] === fresh.outerHTML) continue;
+      received[id] = fresh.outerHTML;
+      if (!old.isEqualNode(fresh)) old.replaceWith(fresh);
     }
     sync();
   }

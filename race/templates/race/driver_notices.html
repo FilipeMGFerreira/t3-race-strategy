@@ -16,6 +16,7 @@
       const clock = function (at) { return new Date(at).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}); };
       title.textContent = "Message from the team · " + clock(notice.at) + (notice.reminded.length ? " · 🔔 Reminder " + clock(notice.reminded[0]) : "");
       text.textContent = notice.text;
+      text.translate = false;
       button.type = "button";
       button.textContent = "Acknowledge";
       button.addEventListener("click", async function () {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}T3 Racing{% endblock %}</title>
+{% include "race/site_head.html" %}<title>{% block title %}T3 Racing{% endblock %}</title>
 <style>
 {{ theme_style|safe }}
 :root{color-scheme:dark;font:16px system-ui;background:var(--base);color:var(--text)}
@@ -34,20 +34,20 @@ body{margin:0}main{max-width:760px;margin:auto;padding:2rem 1rem}main.wide{max-w
 .home-menu a[aria-current="page"]{background:var(--accent);color:var(--ink);border-color:var(--accent);font-weight:650}
 .home-menu span{color:var(--muted)}
 section{margin:1rem 0;padding:1.25rem;background:var(--panel);border:1px solid var(--line);border-radius:.75rem}
-h1,h2{margin-top:0}a{color:var(--bright)}button,input,select{font:inherit;padding:.45rem .7rem;border-radius:.35rem;border:1px solid var(--edge)}
+h1,h2{margin-top:0}h1{font-size:1.8rem;line-height:1.15;letter-spacing:-.02em}h2{font-size:1.25rem;line-height:1.25}a{color:var(--bright)}button,input,select{font:inherit;padding:.45rem .8rem;border-radius:.5rem;border:1px solid var(--edge)}
 input,select{background:var(--base);color:var(--text)}
 button{color:var(--ink);background:var(--accent);font-weight:650;cursor:pointer}
 button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 button.quiet{color:var(--text);background:transparent;border-color:var(--line)}
 button.quiet:hover{border-color:var(--bright)}
-button.danger{color:#ffcb98;background:transparent;border-color:#8a5a3a}
+button.danger{color:#ffcb98;background:transparent;border-color:#8a5a3a}button.danger:hover{border-color:#ffcb98;background:#ffcb9814}
 label{display:block;margin-bottom:.3rem}.muted,.helptext{color:var(--muted)}
-.errorlist,[role=alert]{color:#ffcb98}.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
+.errorlist,[role=alert]{color:#ffcb98}button:not(.quiet,.danger,.card-action,:disabled):hover{filter:brightness(1.07)}button:active{transform:translateY(1px)}.row{display:flex;align-items:center;flex-wrap:wrap;gap:.75rem}
 .admin-tabs{display:flex;gap:.25rem;margin:0 0 1rem;padding:.3rem;border:1px solid var(--line);border-radius:.75rem;background:var(--panel)}
 .admin-tabs a{display:flex;flex:1 1 auto;align-items:center;justify-content:center;gap:.5rem;min-height:2.75rem;padding:0 .75rem;border-radius:.5rem;color:var(--muted);font-weight:600;text-decoration:none}
 .admin-tabs a:hover{background:var(--wash);color:var(--text)}
 .admin-tabs a:focus-visible{outline:2px solid var(--bright);outline-offset:-2px}
-.admin-tabs a[aria-current="page"]{background:var(--accent);color:var(--ink)}
+.admin-tabs a[aria-current="page"]{background:var(--wash);color:var(--text);box-shadow:inset 0 -3px var(--accent)}.admin-tabs a[aria-current="page"] .menu-icon{color:var(--accent)}
 /* Account lists are written for a phone first. The wider layout is under min-width:760px below. */
 .account-list,.member-cars{list-style:none;margin:0;padding:0}
 .account-list{margin:1rem 0 -.5rem}
@@ -59,14 +59,13 @@ label{display:block;margin-bottom:.3rem}.muted,.helptext{color:var(--muted)}
 .person-name{min-width:0;overflow-wrap:anywhere;line-height:1.35}
 .person-login{display:block;color:var(--muted);font-size:.88rem;font-weight:450}
 .pill{display:inline-block;padding:.15rem .55rem;border-radius:1rem;background:var(--wash);font-size:.8rem;font-weight:600;line-height:1.4;white-space:nowrap}
-.pill.is-you{margin-left:.3rem;padding:.05rem .45rem;background:transparent;border:1px solid var(--bright);color:var(--bright);font-size:.72rem}
+.pill.is-you{margin-left:.3rem;padding:.05rem .45rem;background:transparent;border:1px solid var(--bright);color:var(--bright);font-size:.75rem}
+.role-pills{display:inline-flex;flex-wrap:wrap;gap:.3rem}.role-pills.also{align-items:center;color:var(--muted);font-size:.88rem}
 .chevron{color:var(--muted)}
 .car-tags{display:flex;flex-wrap:wrap;gap:.35rem}
 .car-tags > span{padding:.15rem .5rem;border:1px solid var(--line);border-radius:.35rem;font-size:.85rem;line-height:1.4}
 .car-tags > .none{padding-left:0;border-color:transparent;color:var(--muted)}
 .account-row > .car-tags{grid-column:2 / -1;grid-row:2}
-.account-edit{display:flex;gap:.5rem;grid-column:1 / -1}
-.account-edit select{flex:1;min-width:0}
 .account-list :is(button,select,input:not([type="checkbox"])){min-height:2.75rem;box-sizing:border-box}
 form[data-track]:not(.is-changed) button:not(.quiet){background:transparent;border-color:var(--line);color:var(--muted)}
 .role-access{padding:1rem 0}.role-access h3{margin:0 0 .6rem;font-size:1.05rem}
@@ -81,7 +80,8 @@ form[data-track]:not(.is-changed) button:not(.quiet){background:transparent;bord
 .password-form{display:grid;gap:.75rem;padding:.25rem 0 1.1rem}
 .password-form label,.stack-form label{margin:0;font-weight:600}
 .password-form input,.stack-form :is(input:not([type="checkbox"]),select){display:block;width:100%;box-sizing:border-box;min-height:2.75rem;margin-top:.35rem;font-weight:400}
-.is-member .role{grid-column:3 / -1}
+.role-choices{margin:0}.role-choices > div{display:grid;gap:.5rem}.role-choices > p{margin:0 0 .25rem}.role-choices label span span{font-weight:400}.role-choices label:has(:disabled){cursor:default}
+.account-row > .role-pills{grid-column:2 / -1}.is-user > .role-pills{grid-row:3}
 .member-cars{grid-column:1 / -1}
 .member-cars li{display:flex;align-items:center;justify-content:space-between;gap:.75rem;padding:.4rem 0 .4rem .8rem;border-left:2px solid var(--line)}
 .member-cars strong{font-weight:500}.member-cars form{margin:0}
@@ -91,12 +91,12 @@ form[data-track]:not(.is-changed) button:not(.quiet){background:transparent;bord
 .stack-form ul:not(.errorlist){margin:0;padding-left:1.1rem;color:var(--muted);font-size:.88rem;line-height:1.45}
 @media(min-width:760px){
   .account-row{grid-template-columns:auto minmax(0,1fr) 8.5rem minmax(0,1.6fr) auto;gap:.75rem 1rem}
-  .account-row .role{justify-self:start}
+  .account-row > .role-pills{grid-column:3;grid-row:1;justify-self:start}
+  .stack-form .role-choices{width:min(44rem,calc(100vw - 8rem))}.role-choices > div{grid-template-columns:1fr 1fr}
   .account-row > .car-tags{grid-column:4;grid-row:1}
-  .account-edit{grid-column:3 / -1;justify-content:flex-end}.account-edit select{flex:0 1 15rem}
   .perms{grid-template-columns:repeat(4,minmax(0,1fr))}
   .password-form{grid-template-columns:1fr 1fr auto;align-items:end;padding-left:3.25rem}
-  .is-member{align-items:start}.is-member .role{grid-column:3;margin-top:.35rem}
+  .is-member{align-items:start}.is-member > .role-pills{margin-top:.35rem}
   .member-cars{grid-column:4 / -1}
   .stack-form button{justify-self:start}
 }
@@ -108,10 +108,10 @@ form[data-track]:not(.is-changed) button:not(.quiet){background:transparent;bord
 .section-head{display:flex;justify-content:space-between;align-items:center;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem}
 .section-head h1,.section-head h2{margin:0}
 .with-icon{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem}
-a.button{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;padding:0 .85rem;border-radius:.35rem;border:1px solid var(--accent);background:var(--accent);color:var(--ink);font-weight:650;text-decoration:none}
+a.button{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;padding:0 .85rem;border-radius:.5rem;border:1px solid var(--accent);background:var(--accent);color:var(--ink);font-weight:650;text-decoration:none}
 a.button:hover{filter:brightness(1.05)}
 a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
-.people-group{display:flex;flex-direction:column;gap:.85rem}
+.people-group{display:flex;flex-direction:column;gap:.6rem}.people-group .section-head{margin:0}
 .people-title{display:inline-flex;align-items:center;gap:.55rem}
 .people-title .menu-icon{color:var(--bright)}
 .people-blurb{margin:0}
@@ -125,9 +125,13 @@ a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .person-meta{margin:.15rem 0 0;color:var(--muted);font-size:.92rem}
 .person-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
 .person-rename{display:inline-flex;flex-wrap:wrap;align-items:center;gap:.45rem;margin:0}
-.person-rename input{min-width:10rem;max-width:14rem;min-height:2.5rem}
+.person-rename label{margin:0}.person-rename input{width:11rem;min-height:2.75rem;box-sizing:border-box}.person-actions button{min-height:2.75rem}
 .people-empty{margin:0;color:var(--muted)}
-.people-add{margin-top:.2rem;padding-top:1rem;border-top:1px solid var(--line)}
+.people-add{margin-top:.2rem;padding-top:.6rem;border-top:1px solid var(--line)}
+.people-add > summary{display:inline-flex;align-items:center;gap:.45rem;min-height:2.75rem;color:var(--bright);font-weight:650;cursor:pointer;list-style:none}
+.people-add > summary::-webkit-details-marker{display:none}.people-add > summary:hover{text-decoration:underline}
+.people-add > summary:focus-visible{outline:2px solid var(--bright);outline-offset:2px;border-radius:.3rem}
+.people-add[open] > summary{margin-bottom:.6rem}.people-add[open] > summary .menu-icon{transform:rotate(45deg)}
 .people-add-form{display:grid;gap:.85rem;max-width:26rem}
 .people-add-form .field{display:flex;flex-direction:column;gap:.35rem;margin:0}
 .people-add-form .field > span{font-weight:650}
@@ -195,13 +199,38 @@ dialog input,dialog select{width:100%;box-sizing:border-box}
 .telegram-settings footer[hidden],.telegram-confirm[hidden]{display:none}
 .dialog-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.6rem;margin-top:1.1rem}
 .dialog-actions button{min-height:2.75rem}
-a.button{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .85rem;border-radius:.35rem;background:var(--accent);color:var(--ink);font-weight:650;text-decoration:none}
+a.button{display:inline-flex;align-items:center;min-height:2.75rem;padding:0 .85rem;border-radius:.5rem;background:var(--accent);color:var(--ink);font-weight:650;text-decoration:none}
 a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .pick{list-style:none;margin:0;padding:0}
 .pick li{padding:.55rem 0;border-bottom:1px solid var(--line)}
 .pick li:last-child{border-bottom:0}
-#cars section[data-theme]{border-top:3px solid var(--accent)}
-#cars section[data-theme] h2 a,#cars section[data-theme] .car-no,#cars section[data-theme] .theme-label{color:var(--bright)}
+/* The car's number plate, as on the door of the car. Its colored edge is the workspace theme. */
+.plate{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-width:4.6rem;height:3.25rem;padding:0 .6rem .2rem;border-radius:.45rem;background:var(--text);color:var(--ink);box-shadow:inset 0 -.3rem var(--accent);font-size:1.5rem;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,25rem),1fr));gap:1rem;margin-top:1.25rem}
+#cars > section{display:flex;flex-direction:column;margin:0}
+#cars > section:only-of-type{max-width:40rem}
+.car-head{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.9rem}
+.car-head h2{margin:0;overflow-wrap:anywhere}
+.car-head h2 a{color:var(--text);text-decoration:none}.car-head h2 a:hover{color:var(--bright);text-decoration:underline}
+.car-head h2 a:focus-visible{outline:2px solid var(--bright);outline-offset:3px;border-radius:.2rem}
+.car-head p{margin:.2rem 0 0;color:var(--muted);font-size:.92rem}
+#cars .card-actions{margin-top:auto;padding-top:1.1rem}#cars .card-actions .card-action{padding:0 .65rem;font-size:.95rem}
+.card-action.is-main{border-color:var(--accent);background:var(--accent);color:var(--ink)}
+.card-action.is-main:hover{border-color:var(--bright);background:var(--bright);color:var(--ink)}
+.card-menu-panel form{margin:0}
+.banner{display:flex;gap:.6rem;margin:0 0 1.1rem;padding:.75rem .9rem;border:1px solid #ffcb98;border-radius:.6rem;background:var(--panel);overflow-wrap:anywhere}
+.banner.is-good{border-color:#7fdca4;color:var(--text)}.banner.is-good::before{content:"";flex:none;width:.6rem;height:.6rem;margin-top:.4rem;border-radius:50%;background:#7fdca4}
+.banner ul{margin:0;padding:0;list-style:none}
+.page-back{display:inline-flex;align-items:center;gap:.4rem;min-height:2.75rem;margin:-.75rem 0 .25rem;color:var(--muted);font-weight:600;text-decoration:none}
+.page-back:hover{color:var(--text)}.page-back:focus-visible{outline:2px solid var(--bright);outline-offset:2px;border-radius:.3rem}
+.page-intro{margin:-.25rem 0 1rem;color:var(--muted)}
+.choices{display:grid;gap:.5rem;border:0;margin:0 0 1.1rem;padding:0}.choices legend{padding:0;margin-bottom:.5rem;font-weight:600}
+.choices label{display:flex;align-items:flex-start;gap:.75rem;margin:0;padding:.8rem .9rem;border:1px solid var(--line);border-radius:.6rem;cursor:pointer}
+.choices label:hover{border-color:var(--edge)}.choices label:has(:checked){border-color:var(--accent);background:var(--wash)}
+.choices label:has(:focus-visible){outline:2px solid var(--bright);outline-offset:2px}
+.choices input{flex:none;width:1.15rem;height:1.15rem;margin:.15rem 0 0;accent-color:var(--accent)}
+.choices span span{display:block;margin-top:.1rem;color:var(--muted);font-size:.92rem}
+.copy-row{display:flex;flex-wrap:wrap;gap:.5rem;margin:1rem 0}.copy-row input{flex:1 1 16rem;min-width:0;min-height:2.75rem;box-sizing:border-box}.copy-row button{min-height:2.75rem;min-width:7.5rem}
 .theme-pick{border:0;margin:0 0 .85rem;padding:0}
 .theme-pick legend{padding:0;font-weight:650;margin-bottom:.45rem}
 .theme-options{display:flex;flex-wrap:wrap;gap:.4rem}
@@ -209,12 +238,18 @@ a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .theme-options label:has(:checked){border-color:var(--accent);background:var(--wash)}
 .theme-options label:has(:focus-visible){outline:2px solid var(--bright);outline-offset:2px}
 .chip{width:.95rem;height:.95rem;border-radius:50%;background:var(--accent);flex:none}
+.sign-in .language{align-items:center;margin-top:1rem}.sign-in .language .pick{border-radius:.4rem;padding:0 .8rem;display:inline-flex;align-items:center;gap:.5rem;min-height:2.75rem;border-color:transparent;background:transparent;color:var(--muted)}.sign-in .language .pick:focus-within{outline:2px solid var(--bright)}.sign-in .language .long{display:inline}.sign-in .language .short{display:none}
 @media(max-width:720px){
   main{padding:1rem .75rem 2rem}section{padding:1rem}
+  h1{font-size:1.5rem}.page-back{margin-top:-.4rem}
+  #cars .card-action:not(.icon-only){flex:1 1 auto;justify-content:center}
+  .person-row{align-items:stretch;flex-direction:column}.person-rename{flex:1 1 100%;flex-wrap:nowrap}.person-rename label{flex:1}.person-rename input{width:100%}
   .sign-in-page{padding:1rem .75rem}.sign-in{padding:1.5rem 1.15rem 1.25rem}
   .admin-tabs{gap:.1rem;padding:.25rem}
-  .admin-tabs a{flex-direction:column;gap:.25rem;min-width:0;min-height:3.25rem;padding:.3rem .1rem;font-size:.7rem;line-height:1.1}
-  @media(max-width:374px){.admin-tabs a{font-size:.6rem}.admin-tabs .menu-icon{width:16px}}
+  .admin-tabs a{flex-direction:column;gap:.25rem;min-width:0;min-height:3.25rem;padding:.3rem .1rem;flex:1 0 auto;min-width:2.75rem;font-size:.75rem;line-height:1.1}
+  .admin-tabs{overflow-x:auto;scrollbar-width:none}
+  .car-head h2 a{display:inline-flex;align-items:center;min-height:2.75rem}.car-head p{margin-top:0}
+  #show-password{min-height:2.75rem}.row > a:not(.button){display:inline-flex;align-items:center;min-height:2.75rem}
   input:not([type="checkbox"],[type="radio"]),select{min-height:2.75rem}
   section button,section a.button{min-height:2.75rem}
 }
@@ -223,5 +258,8 @@ a.button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 <body>
 {% block header %}{% include "race/app_header.html" %}{% endblock %}
 <main class="{% block main_class %}{% endblock %}">
+{% with message=flash %}{% if message %}<p class="banner is-good" role="status">{{ message }}</p>{% endif %}{% endwith %}
 {% block content %}{% endblock %}
-</main></body></html>
+</main>
+{% if request.user.is_authenticated %}{% include "race/form_helpers.html" %}{% endif %}
+</body></html>

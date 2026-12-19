@@ -1,12 +1,13 @@
 {% extends "race/base.html" %}
 {% block title %}People · {{ space.name }}{% endblock %}
 {% block content %}
+<a class="page-back" href="{% url 'workspaces' %}?list=1">{% include "race/action_icon.html" with icon="back" %}<span>Workspaces</span></a>
 <div class="section-head">
 <h1>People · {{ space.name }}</h1>
 <a class="button with-icon" href="{% url 'invite' space.id %}">{% include "race/action_icon.html" with icon="invite" %}<span>Invite</span></a>
 </div>
-<p class="muted">Add existing accounts by role. Use Invite when you need a new account.</p>
-{% if notice %}<p role="alert">{{ notice }}</p>{% endif %}
+<p class="page-intro">Add existing accounts by role. One person can have several roles on the same car. Use Invite when you need a new account.</p>
+{% if notice %}<p class="banner" role="alert">{{ notice }}</p>{% endif %}
 
 {% for group in groups %}
 <section class="people-group" id="{{ group.key }}">
@@ -21,28 +22,26 @@
 {% for person in group.people %}
 <li class="person-row">
 <div class="person-main">
-<span class="person-icon" aria-hidden="true">{% include "race/action_icon.html" with icon=group.icon %}</span>
-<div>
-<strong>{{ person.user.get_username }}</strong>
-{% if person.driver_name %}<p class="person-meta">{{ person.driver_name }}</p>{% endif %}
-</div>
+{% include "race/account_person.html" with row=person.card %}
+{% if person.others %}<span class="role-pills also"><span>Also</span>{% for label in person.others %}<span class="pill">{{ label }}</span>{% endfor %}</span>{% endif %}
 </div>
 <div class="person-actions">
 {% if group.needs_roster %}
-<form method="post" class="person-rename">{% csrf_token %}
+<form method="post" class="person-rename" data-track>{% csrf_token %}
 <input type="hidden" name="action" value="rename">
 <input type="hidden" name="membership" value="{{ person.pk }}">
 <label class="field">
 <span class="sr-only">Roster name for {{ person.user.get_username }}</span>
 <input id="roster-{{ person.pk }}" name="driver_name" value="{{ person.driver_name }}" list="roster-names" maxlength="80" required aria-label="Roster name for {{ person.user.get_username }}">
 </label>
-<button type="submit" class="quiet with-icon">{% include "race/action_icon.html" with icon="edit" %}<span>Save</span></button>
+<button type="submit">Save name</button>
 </form>
 {% endif %}
-<form method="post">{% csrf_token %}
+<form method="post" data-confirm="Remove {{ person.user.get_username }}?" data-confirm-text="{% if person.others %}They stay on {{ space.name }} with their other roles.{% else %}They lose access to {{ space.name }}. The account stays, and you can add it again.{% endif %}" data-confirm-button="Remove">{% csrf_token %}
 <input type="hidden" name="action" value="remove">
+<input type="hidden" name="role" value="{{ group.role.value }}">
 <input type="hidden" name="membership" value="{{ person.pk }}">
-<button type="submit" class="danger quiet with-icon" aria-label="Remove {{ person.user.get_username }}">{% include "race/action_icon.html" with icon="delete" %}<span>Remove</span></button>
+<button type="submit" class="danger quiet with-icon" aria-label="Remove {{ person.user.get_username }} from {{ group.title }}">{% include "race/action_icon.html" with icon="delete" %}<span>Remove</span></button>
 </form>
 </div>
 </li>
@@ -52,8 +51,9 @@
 <p class="people-empty">No {{ group.title|lower }} on this car yet.</p>
 {% endif %}
 
-<div class="people-add">
 {% if group.can_add %}
+<details class="people-add"{% if group.form.is_bound or not group.people %} open{% endif %}>
+<summary>{% include "race/action_icon.html" with icon="add" %}<span>{{ group.button }}</span></summary>
 <form method="post" class="people-add-form">{% csrf_token %}
 <input type="hidden" name="action" value="{{ group.action }}">
 <label class="field">
@@ -70,12 +70,12 @@
 <p class="muted field-hint">Must match the plan’s driver list.</p>
 {% endif %}
 {{ group.form.non_field_errors }}
-<button type="submit" class="with-icon">{% include "race/action_icon.html" with icon="add" %}<span>{{ group.button }}</span></button>
+<button type="submit">{{ group.button }}</button>
 </form>
+</details>
 {% else %}
-<p class="muted people-empty">{{ group.empty_add }}</p>
+<div class="people-add"><p class="muted people-empty">{{ group.empty_add }}</p></div>
 {% endif %}
-</div>
 </section>
 {% endfor %}
 

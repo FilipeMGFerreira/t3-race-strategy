@@ -1,11 +1,12 @@
 {% extends "race/base.html" %}
 {% block title %}Workspaces · T3 Racing{% endblock %}
+{% block main_class %}wide{% endblock %}
 {% block content %}
 <div class="section-head">
 <h1>Workspaces</h1>
 {% if can_create %}<button type="button" class="with-icon" data-open="add-workspace">{% include "race/action_icon.html" with icon="add" %}<span>Add workspace</span></button>{% endif %}
 </div>
-<p class="muted">{{ request.user.get_username }} · {{ role_label }}</p>
+<p class="page-intro">Signed in as <strong>{{ request.user.get_username }}</strong> <span class="role-pills">{% for label in role_labels %}<span class="pill">{{ label }}</span>{% endfor %}</span></p>
 {% if is_driver %}
 <p class="muted">Your home is the driver area, in the menu above. You can also open the desk read-only — you cannot edit strategy.</p>
 {% elif is_guest %}
@@ -15,27 +16,10 @@
 <div id="cars">
 {% for entry in entries %}
 <section data-theme="{{ entry.workspace.theme }}">
-<h2>{% if entry.show_desk %}<a href="{{ entry.desk_url }}">{{ entry.workspace.name }}</a>{% else %}{{ entry.workspace.name }}{% endif %}</h2>
-<p class="car-meta"><span class="car-no">#{{ entry.workspace.car_number }}</span><span>{{ entry.workspace.get_source_display }}</span><span class="theme-label">{{ entry.workspace.get_theme_display }}</span></p>
-{% if entry.drivers %}
-<ul class="card-drivers" aria-label="Drivers">
-{% for driver in entry.drivers %}<li>{% include "race/avatar.html" with row=driver %}<span class="person-name"><strong>{% firstof driver.display_name driver.roster %}</strong>{% if driver.display_name and driver.display_name != driver.roster %}<span class="person-login">{{ driver.roster }}</span>{% endif %}</span></li>
-{% endfor %}
-</ul>
-{% elif entry.no_drivers %}<p class="card-no-drivers">No drivers on this car yet.</p>{% endif %}
-<div class="card-actions">
-{% if entry.show_desk %}
-<a class="card-action" href="{{ entry.desk_url }}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.can_edit %}Open desk{% else %}View desk{% endif %}</span></a>
-{% endif %}
-{% if entry.show_pit %}
-<a class="card-action" href="{% url 'board' entry.workspace.id %}">{% include "race/action_icon.html" with icon="pit" %}<span>Pit TV</span></a>
-{% endif %}
-{% if entry.telegram_url %}
-<a class="card-action" href="{{ entry.telegram_url }}" target="_blank" rel="noopener noreferrer" data-telegram-link="{% url 'telegram_opened' entry.workspace.id %}"{% if entry.telegram_nudge %} data-nudge{% endif %}>{% include "race/action_icon.html" with icon="telegram" %}<span>Subscribe on Telegram</span></a>
-{% endif %}
-{% if entry.can_manage and entry.workspace.source == "simulation" %}
-<form method="post" action="{% url 'restart' entry.workspace.id %}">{% csrf_token %}<button class="card-action">{% include "race/action_icon.html" with icon="restart" %}<span>Restart practice replay</span></button></form>
-{% endif %}
+<div class="car-head">
+<span class="plate">#{{ entry.workspace.car_number }}</span>
+<div><h2 translate="no">{% if entry.show_desk %}<a href="{{ entry.desk_url }}">{{ entry.workspace.name }}</a>{% else %}{{ entry.workspace.name }}{% endif %}</h2>
+<p>{{ entry.workspace.get_source_display }}</p></div>
 {% if entry.can_manage %}
 <a class="card-action" href="{% url 'recordings' entry.workspace.id %}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.workspace.source == "recording" %}Replay controls{% else %}Recordings{% endif %}</span></a>
 <div class="card-menu">
@@ -45,13 +29,31 @@
 <a role="menuitem" href="{% url 'members' entry.workspace.id %}">{% include "race/action_icon.html" with icon="drivers" %}<span>People</span></a>
 <button type="button" role="menuitem" data-telegram="{% url 'telegram_settings' entry.workspace.id %}" data-workspace="{{ entry.workspace.id }}">{% include "race/action_icon.html" with icon="telegram" %}<span>Telegram channel</span></button>
 <button type="button" role="menuitem" data-open="edit-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}" data-source="{{ entry.workspace.source }}" data-car="{{ entry.workspace.car_number }}" data-theme-value="{{ entry.workspace.theme }}">{% include "race/action_icon.html" with icon="edit" %}<span>Edit</span></button>
+{% if entry.workspace.source == "simulation" %}<form method="post" action="{% url 'restart' entry.workspace.id %}" data-confirm="Restart practice replay?" data-confirm-text="The race in {{ entry.workspace.name }} starts again from zero for everyone watching it." data-confirm-button="Restart replay">{% csrf_token %}<button role="menuitem">{% include "race/action_icon.html" with icon="restart" %}<span>Restart practice replay</span></button></form>{% endif %}
 <button type="button" role="menuitem" class="danger" data-open="delete-workspace" data-workspace="{{ entry.workspace.id }}" data-name="{{ entry.workspace.name }}">{% include "race/action_icon.html" with icon="delete" %}<span>Delete workspace</span></button>
 </div>
 </div>
 {% endif %}
 </div>
+{% if entry.drivers %}
+<ul class="card-drivers" aria-label="Drivers">
+{% for driver in entry.drivers %}<li>{% include "race/avatar.html" with row=driver %}<span class="person-name" translate="no"><strong>{% firstof driver.display_name driver.roster %}</strong>{% if driver.display_name and driver.display_name != driver.roster %}<span class="person-login">{{ driver.roster }}</span>{% endif %}</span></li>
+{% endfor %}
+</ul>
+{% elif entry.no_drivers %}<p class="card-no-drivers">No drivers on this car yet.</p>{% endif %}
+<div class="card-actions">
+{% if entry.show_desk %}
+<a class="card-action is-main" href="{{ entry.desk_url }}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.can_edit %}Open desk{% else %}View desk{% endif %}</span></a>
+{% endif %}
+{% if entry.show_pit %}
+<a class="card-action" href="{% url 'board' entry.workspace.id %}">{% include "race/action_icon.html" with icon="pit" %}<span>Pit TV</span></a>
+{% endif %}
+{% if entry.telegram_url %}
+<a class="card-action" href="{{ entry.telegram_url }}" target="_blank" rel="noopener noreferrer" data-telegram-link="{% url 'telegram_opened' entry.workspace.id %}"{% if entry.telegram_nudge %} data-nudge{% endif %}>{% include "race/action_icon.html" with icon="telegram" %}<span>Subscribe on Telegram</span></a>
+{% endif %}
+</div>
 </section>
-{% empty %}<p>{{ empty_message }}</p>{% endfor %}
+{% empty %}<section><p class="people-empty">{{ empty_message }}</p></section>{% endfor %}
 </div>
 {% if can_create %}
 <dialog id="add-workspace" aria-labelledby="add-title"{% if form.errors %} data-open-now{% endif %}>
@@ -109,7 +111,7 @@
 <input type="hidden" name="action" value="delete">
 <input type="hidden" name="workspace" value="">
 <h2 id="delete-title">Delete workspace</h2>
-<p id="delete-copy">Delete <strong data-workspace-name></strong>? This removes the car, its plan, invites, and the people on it.</p>
+<p id="delete-copy">Delete <strong data-workspace-name translate="no"></strong>? This removes the car, its plan, invites, and the people on it.</p>
 <div class="dialog-actions">
 <button type="button" class="quiet" data-close>Cancel</button>
 <button class="danger">Delete workspace</button>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ driver_name|default:"Driver" }} · {{ space.name }}</title>
+{% include "race/site_head.html" %}<title>{{ driver_name|default:"Driver" }} · {{ space.name }} · T3 Racing</title>
 <style>
 {{ theme_style|safe }}
 {% include "race/header_styles.html" %}
@@ -12,7 +12,7 @@ body{margin:0}
 a{color:var(--bright)}
 .driver-shell,main{max-width:980px;margin:auto;padding:1rem}
 .driver-shell{display:flex;flex-direction:column;align-items:stretch;gap:.85rem}
-button{font:inherit;min-height:2.75rem;padding:0 .85rem;border-radius:.35rem;border:1px solid var(--edge);color:var(--ink);background:var(--accent);font-weight:650;cursor:pointer}
+button{font:inherit;min-height:2.75rem;padding:0 .85rem;border-radius:.5rem;border:1px solid var(--edge);color:var(--ink);background:var(--accent);font-weight:650;cursor:pointer}
 button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .welcome{display:flex;align-items:center;gap:1rem}
 .welcome h1{margin:0;font-size:1.8rem;line-height:1.05}
@@ -22,15 +22,15 @@ button:focus-visible{outline:2px solid var(--bright);outline-offset:2px}
 .avatar img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
 .avatar.large{width:4.5rem;height:4.5rem;font-size:1.45rem}
 h1{margin:0;font-size:1.6rem}
-.hero{margin:0;font-size:clamp(3.2rem,12vw,6rem);font-weight:750;letter-spacing:-.04em;line-height:.9;font-variant-numeric:tabular-nums}
-.kicker{margin:0;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-size:.78rem}
+.hero{margin:0;font-size:clamp(3.2rem,12vw,6rem);font-weight:750;letter-spacing:-.04em;line-height:1.05;font-variant-numeric:tabular-nums}
+.kicker{margin:0;color:var(--muted);font-size:.92rem}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:1rem 0}
 .cards{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
 article,section.panel{background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:1rem}
 .place,.stat{margin:.2rem 0;font-weight:750;line-height:1.1}
 .place{font-size:clamp(2.6rem,8vw,4.2rem)}
 .stat{font-size:1.5rem;font-variant-numeric:tabular-nums}
-section.panel{margin-top:.8rem}
+section.panel{margin:.8rem 0}
 .stint-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.6rem}
 .stint-head h2{margin:0}
 .switch{display:inline-flex;gap:.2rem;padding:.2rem;border:1px solid var(--line);border-radius:.55rem;background:var(--base)}
@@ -63,7 +63,8 @@ li.you{background:var(--wash);border-radius:.4rem;font-weight:700}
 table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .team-card{grid-column:1 / -1}
-.team-table th{color:var(--muted);font-size:.78rem;font-weight:450}
+.stint-table th{color:var(--muted);font-size:.85rem;font-weight:600}
+.team-table th{color:var(--muted);font-size:.85rem;font-weight:450}
 .team-table th,.team-table td{border:0;padding:.35rem .2rem}
 .team-table :is(th,td):nth-child(n+3){text-align:right;white-space:nowrap}
 .team-table td:nth-child(2){overflow-wrap:anywhere}
@@ -127,7 +128,7 @@ th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);f
 {% include "race/avatar.html" with row=greeting large=True %}
 <div>
 <p class="kicker">Welcome</p>
-<h1>{{ greeting.welcome_name }}</h1>
+<h1 translate="no">{{ greeting.welcome_name }}</h1>
 <p class="car-line">#{{ space.car_number }} · {{ space.name }}</p>
 {% if not waiting %}<p class="weight-line">Weight <strong id="driver-weight">{% if driver_weight %}{{ driver_weight }}{% else %}Not set{% endif %}</strong></p>{% endif %}
 </div>
@@ -152,6 +153,23 @@ th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);f
 <article><p class="kicker">Driven this session</p><p class="stat" id="driven">—</p><p class="kicker" id="driven-plan"></p></article>
 <article><p class="kicker">Best lap this session</p><p class="stat" id="best-lap">—</p></article>
 </div>
+<section class="panel">
+<div class="stint-head">
+<h2 id="stints-title">Your stints</h2>
+<div class="switch" role="group" aria-label="Stints to show">
+<button type="button" data-view="mine" aria-pressed="true">{% include "race/action_icon.html" with icon="driver" %}<span>My stints</span></button>
+<button type="button" data-view="team" aria-pressed="false">{% include "race/action_icon.html" with icon="drivers" %}<span>Team stints</span></button>
+</div>
+</div>
+<p id="name-note" class="note" hidden>This name is not in the saved driver list, so the plan is empty until the spelling matches.</p>
+<p id="stint-empty">No stints for this name yet.</p>
+<div style="overflow-x:auto">
+<table class="stint-table" data-view="mine">
+<thead><tr><th>Stint</th><th class="c-driver">Driver</th><th>Start</th><th>Finish</th><th>Drive</th><th>After</th><th>Status</th></tr></thead>
+<tbody id="stints"></tbody>
+</table>
+</div>
+</section>
 <div class="cards">
 <article>
 <p class="kicker">Overall</p>
@@ -178,23 +196,6 @@ th,td{text-align:left;padding:.45rem .3rem;border-bottom:1px solid var(--line);f
 </table>
 </article>
 </div>
-<section class="panel">
-<div class="stint-head">
-<h2 id="stints-title">Your stints</h2>
-<div class="switch" role="group" aria-label="Stints to show">
-<button type="button" data-view="mine" aria-pressed="true">{% include "race/action_icon.html" with icon="driver" %}<span>My stints</span></button>
-<button type="button" data-view="team" aria-pressed="false">{% include "race/action_icon.html" with icon="drivers" %}<span>Team stints</span></button>
-</div>
-</div>
-<p id="name-note" class="note" hidden>This name is not in the saved driver list, so the plan is empty until the spelling matches.</p>
-<p id="stint-empty">No stints for this name yet.</p>
-<div style="overflow-x:auto">
-<table class="stint-table" data-view="mine">
-<thead><tr><th>Stint</th><th class="c-driver">Driver</th><th>Start</th><th>Finish</th><th>Drive</th><th>After</th><th>Status</th></tr></thead>
-<tbody id="stints"></tbody>
-</table>
-</div>
-</section>
 <script>window.t3Driver = {{ boot|safe }};</script>
 <script>{{ proposal|safe }}</script>
 <script>{{ driver_script|safe }}</script>

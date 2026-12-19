@@ -2,7 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Portimão 24H · Race strategy</title>
 <style>
-:root{color-scheme:dark;--base:#071a23;--panel:#0d2834;--line:#2c4e5e;--text:#f4fbfc;--accent:#57d8e6;--muted:#b7cdd5;--success:#a9ef86}*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:16px system-ui}main{max-width:1180px;padding:24px;margin:auto}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.06em;margin:.2em 0}h2{font-size:1.15rem;margin:0 0 16px}p{color:var(--muted)}section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:16px}.grid,.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.metric{border-left:2px solid var(--accent);padding:3px 12px}.metric b{display:block;font:600 1.65rem ui-monospace,monospace;margin-top:5px}.metric span,label{color:var(--muted);font-size:.88rem}input,select,textarea,button{font:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;color:var(--text);background:var(--base)}input,select,textarea{display:block;width:100%;margin-top:5px}button{cursor:pointer;margin:8px 6px 0 0}button.primary{background:var(--accent);color:var(--ink);font-weight:650}summary{cursor:pointer;font-weight:650}.tables{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}abbr{text-decoration:none}.warning{color:#ffd39c}small{color:var(--muted)}.buttons{margin-top:8px}a{color:var(--accent)}
+:root{color-scheme:dark;--base:#071a23;--panel:#0d2834;--line:#2c4e5e;--text:#f4fbfc;--accent:#57d8e6;--muted:#b7cdd5;--success:#a9ef86}*{box-sizing:border-box}body{margin:0;background:var(--base);color:var(--text);font:16px system-ui}main{max-width:1180px;padding:24px;margin:auto}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.06em;margin:.2em 0}h2{font-size:1.15rem;margin:0 0 16px}p{color:var(--muted)}section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;margin-top:16px}.grid,.fields{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}.metric{border-left:2px solid var(--accent);padding:3px 12px}.metric b{display:block;font:600 1.65rem system-ui,sans-serif;margin-top:5px}.metric span,label{color:var(--muted);font-size:.88rem}input,select,textarea,button{font:inherit;border:1px solid var(--line);border-radius:6px;padding:8px;color:var(--text);background:var(--base)}input,select,textarea{display:block;width:100%;margin-top:5px}button{cursor:pointer;margin:8px 6px 0 0}button.primary{background:var(--accent);color:var(--ink);font-weight:650}summary{cursor:pointer;font-weight:650}.tables{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:9px;border-bottom:1px solid var(--line);white-space:nowrap}abbr{text-decoration:none}.warning{color:#ffd39c}small{color:var(--muted)}.buttons{margin-top:8px}a{color:var(--accent)}
 
 td input,td select{min-width:85px;margin:0}td label{display:block;white-space:nowrap}td label input{display:inline;width:auto;min-width:0;margin-right:5px}.good{color:var(--accent)}.num{font-variant-numeric:tabular-nums}fieldset{border:0;padding:0;margin:0}legend{padding:0;font-weight:650;margin-bottom:12px}
 @media print{:root{color-scheme:light}body,section,select,input{background:white;color:black} section{border:0;padding:4px} p,small,label{color:#333} main{max-width:none;padding:0} button,#inputs,#status{display:none} tr{break-inside:avoid} th,td{font-size:10px;padding:4px}.tables{overflow:visible} td select,td input{min-width:0}}
@@ -10,7 +10,7 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 <style>
 .app-nav{display:flex;flex-wrap:wrap;gap:12px;padding:14px 24px;max-width:1180px;margin:auto;border-bottom:1px solid var(--line)}
 .app-nav a{padding:9px 13px;border-radius:6px;color:var(--text);text-decoration:none}.app-nav a[aria-current]{background:var(--accent);color:var(--ink);font-weight:650}
-#liveRace,.race-control{max-width:1180px;margin:auto;padding:20px 24px 32px}.live-head p{margin-bottom:0}#feed-status{color:#ffd39c}.live-columns{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}.live-columns section{min-width:0}.live-performance{grid-template-columns:2fr 1fr}.our-car{background:color-mix(in srgb, var(--accent) 11%, transparent);color:var(--accent);font-weight:680}.live-caption{font-size:.87rem;margin-top:0}#live-chart{display:block;width:100%;height:265px}#chart-key{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 15px;font-size:.86rem}.lap-scroll{max-height:300px}.chart-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.chart-controls{margin:12px 0}.chart-controls label{font-size:.82rem}.big-time{font:650 2.6rem ui-monospace,monospace;color:var(--accent)}
+#liveRace,.race-control{max-width:1180px;margin:auto;padding:20px 24px 32px}.live-head p{margin-bottom:0}#feed-status{color:#ffd39c}.live-columns{display:grid;grid-template-columns:1.45fr 1fr;gap:16px}.live-columns section{min-width:0}.live-performance{grid-template-columns:2fr 1fr}.our-car{background:color-mix(in srgb, var(--accent) 11%, transparent);color:var(--accent);font-weight:680}.live-caption{font-size:.87rem;margin-top:0}#live-chart{display:block;width:100%;height:265px}#chart-key{display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 15px;font-size:.86rem}.lap-scroll{max-height:300px}.chart-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.chart-controls{margin:12px 0}.chart-controls label{font-size:.82rem}.big-time{font:650 2.6rem system-ui,sans-serif;color:var(--accent)}
 @media(max-width:850px){.live-columns,.live-performance{grid-template-columns:1fr}}
 @media print{.app-nav{display:none}}
 #app > main{max-width:1800px}
@@ -21,14 +21,14 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .strategy-actual td:first-of-type + td input{width:13ch}
 .strategy-actual td label small,.plan-time small,.actual-state{display:block}
 .delta-positive{color:#ff9797}.delta-negative{color:#8accff}
-.strategy-actual{border-color:#3e8495;box-shadow:inset 0 3px var(--accent);min-width:0}.strategy-actual h2{font-size:1.55rem}
+.strategy-actual{border-color:var(--edge);box-shadow:inset 0 3px var(--accent);min-width:0}.strategy-actual h2{font-size:1.55rem}
 .actual-projected{color:#c3c9cf;background:#303940}
 .actual-recorded{background:#a9ef861c}
 .actual-recorded input:not(.actual-projected),.actual-recorded .actual-state{color:var(--success);font-weight:700}
 .actual-recorded td:first-child{box-shadow:inset 3px 0 var(--success)}
 .actual-notes{min-width:16ch;max-width:23ch;resize:vertical;margin:0;font:inherit}
 .app-nav{max-width:1800px;align-items:center}.brand{display:flex;align-items:center;gap:12px;margin-right:14px;font-weight:700}.brand img{width:52px;height:52px;border-radius:6px}.brand small{display:block;font-weight:400;margin-top:3px}
-#liveRace{max-width:1520px}.live-focus{border-color:#3e8495;box-shadow:inset 0 3px var(--accent)}.live-focus .metric b{font-size:clamp(1.45rem,2.65vw,2.35rem)}.live-focus .metric{min-width:0;overflow-wrap:anywhere}
+#liveRace{max-width:1520px}.live-focus{border-color:var(--edge);box-shadow:inset 0 3px var(--accent)}.live-focus .metric b{font-size:clamp(1.45rem,2.65vw,2.35rem)}.live-focus .metric{min-width:0;overflow-wrap:anywhere}
 .live-standings h2{font-size:1.55rem}.live-standings td{padding-block:11px}
 .live-track-group{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.tracker-frame{display:block;width:100%;height:325px;background:var(--base);border:1px solid var(--line);border-radius:8px}
 .tracker-config{margin-top:10px}.tracker-config input{margin-top:8px}
@@ -43,7 +43,7 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .pit-timer-header h2{margin-bottom:5px}.pit-timer-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .pit-timer-card{border:1px solid var(--line);border-left:4px solid #ffd39c;border-radius:8px;padding:13px;background:var(--base)}
 .pit-timer-card[data-met="true"]{border-left-color:var(--success);background:#253427}
-.pit-timer-card h3{margin:0 0 5px;font-size:1rem}.pit-timer-value{display:block;font:700 clamp(1.7rem,5vw,3rem) ui-monospace,monospace;margin:7px 0;font-variant-numeric:tabular-nums}
+.pit-timer-card h3{margin:0 0 5px;font-size:1rem}.pit-timer-value{display:block;font:700 clamp(1.7rem,5vw,3rem) system-ui,sans-serif;margin:7px 0;font-variant-numeric:tabular-nums}
 .pit-timer-detail{display:block;color:var(--muted);font-size:.85rem}.pit-timer-card[data-met="true"] .pit-timer-detail{color:var(--success)}
 .pit-exit-estimate{min-width:220px}.pit-exit-estimate input{max-width:12ch}
 .pit-demo button{margin-top:0}.pit-demo small{display:block;margin-top:8px}
@@ -63,14 +63,14 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .column-grip::after{content:"";position:absolute;inset:6px 5px;width:2px;background:var(--line)}
 .column-grip:hover::after,.column-grip:focus-visible::after{background:var(--accent)}
 @media print{.adjustable-columns{width:100%!important}}
-.plan-short-stop{background:#245d79}.plan-long-stop{background:#16334f}
+.plan-short-stop{background:#1c4a62}.plan-long-stop{background:#15293f}
 .plan-short-stop td:first-child{box-shadow:inset 4px 0 #83d6fb}.plan-long-stop td:first-child{box-shadow:inset 4px 0 #386da5}
 .ballast-add{color:#a5f2a0;font-weight:700}.ballast-remove{color:#ffaaa6;font-weight:700}
 .ballast-load{font-weight:750}
-.race-status-strip{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(2,minmax(120px,auto)) minmax(100px,auto) minmax(0,1fr);gap:12px 24px;align-items:center;padding:16px 20px 14px;border:1px solid #489eae;border-top:4px solid var(--accent);border-radius:0 0 14px 14px;background:linear-gradient(112deg,#123746,#091f2b 62%);box-shadow:0 8px 24px #020b10d4}
-.race-status-strip small{display:block;color:#d0e7ed;font-size:.75rem;font-weight:650;letter-spacing:.045em}
-.race-status-value{display:block;margin-top:3px;color:#f7fdff;font:750 clamp(1.45rem,3vw,2.4rem)/1 ui-monospace,monospace;font-variant-numeric:tabular-nums}
-#race-remaining{color:#8cecf4}
+.race-status-strip{position:sticky;top:0;z-index:5;display:grid;grid-template-columns:repeat(2,minmax(120px,auto)) minmax(100px,auto) minmax(0,1fr);gap:12px 24px;align-items:center;padding:16px 20px 14px;border:1px solid var(--edge);border-top:4px solid var(--accent);border-radius:0 0 14px 14px;background:var(--panel);box-shadow:0 8px 24px #020b10d4}
+.race-status-strip small{display:block;color:var(--muted);font-size:.75rem;font-weight:650;letter-spacing:.045em}
+.race-status-value{display:block;margin-top:3px;color:#f7fdff;font:750 clamp(1.45rem,3vw,2.4rem)/1 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#race-remaining{color:var(--bright)}
 .race-track-state{display:inline-flex;align-items:center;gap:7px;margin-top:4px;padding:5px 9px;border:1px solid currentColor;border-radius:6px;color:#c5d6e0;font-size:.93rem;font-weight:750}
 .race-track-state::before{content:"";width:.47em;height:.47em;border-radius:50%;background:currentColor}
 .race-track-state[data-state="green"]{color:#b4f7a9;background:#193c2c}.race-track-state:is([data-state="sc"],[data-state="fcy"],[data-state="code-60"]){color:#ffe1a4;background:#44321c}.race-track-state[data-state="red"]{color:#ffd2ce;background:#552723}
@@ -84,11 +84,11 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .has-section-info > :is(h1,h2,.strategy-data-header,.pit-timer-header){padding-right:34px}
 .section-info{position:absolute;top:12px;right:12px;z-index:2}
 .section-info[open]{z-index:6}
-.section-info > summary{list-style:none;display:grid;place-items:center;width:25px;height:25px;border:1px solid #438297;border-radius:50%;background:#102e3b;color:#9beef5;font:700 .88rem system-ui;cursor:pointer}
+.section-info > summary{list-style:none;display:grid;place-items:center;width:25px;height:25px;border:1px solid var(--edge);border-radius:50%;background:var(--wash);color:var(--bright);font:700 .88rem system-ui;cursor:pointer}
 .section-info > summary::-webkit-details-marker{display:none}
 .section-info > summary:hover,.section-info[open] > summary{background:var(--accent);color:var(--ink)}
 .section-info > summary:focus-visible{outline:2px solid #f4fbfc;outline-offset:2px}
-.section-info-body{position:absolute;right:0;top:32px;width:min(330px,calc(100vw - 64px));padding:12px 14px;background:#0b2330;border:1px solid #438297;border-radius:9px;box-shadow:0 10px 24px #020b10d4;color:#e2f1f5;font-size:.86rem;line-height:1.45}
+.section-info-body{position:absolute;right:0;top:32px;width:min(330px,calc(100vw - 64px));padding:12px 14px;background:var(--panel);border:1px solid var(--edge);border-radius:9px;box-shadow:0 10px 24px #020b10d4;color:var(--text);font-size:.86rem;line-height:1.45}
 .section-info-body p{margin:0;color:inherit}.section-info-body p+p{margin-top:8px}.section-info-body small{color:inherit;font-size:inherit}
 @media print{.section-info{display:none}}
 .standings-views{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
@@ -99,7 +99,7 @@ td input,td select{min-width:85px;margin:0}td label{display:block;white-space:no
 .standings-class.our-car td:first-child{box-shadow:inset 4px 0 var(--accent)}
 #liveRace tr.our-car{background:#eaff00;color:#172000;font-weight:800}
 #liveRace .standings-class.our-car td:first-child{box-shadow:inset 4px 0 #faffb5}
-#liveRace .our-car .class-chip{background:#122b37}
+#liveRace .our-car .class-chip{background:var(--base)}
 #liveRace .on-track-rival{background:#173e53;color:#c6efff;font-weight:700}
 .on-track-rival td:first-child{box-shadow:inset 4px 0 #7bdafb}
 .on-track-rival-tag{display:inline-block;margin-left:8px;color:#a8e8ff;font-size:.75rem}
@@ -113,7 +113,7 @@ body:not(.layout-editing) .panel-row-actions{display:none}
 .layout-panel > section{margin-top:0;max-width:none;min-width:0}
 .layout-panel > section[hidden]{display:none!important}.layout-panel > section.panel-sized{overflow:auto}
 .layout-panel .race-status-strip{position:static}.layout-sticky{position:sticky;top:0;z-index:5}
-.panel-toolbar{display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:#102e3b;border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
+.panel-toolbar{display:none;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px;background:var(--wash);border:1px solid var(--line);border-radius:8px;margin-bottom:6px}
 .panel-toolbar strong{margin-right:auto}.panel-toolbar button{margin:0;padding:2px 6px}
 .layout-editing .panel-toolbar,.panel-collapsed .panel-toolbar{display:flex}
 body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-type){display:none}
@@ -139,7 +139,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 @media(max-width:760px){.layout-panel,.layout-panel.panel-new-row{grid-column:1/-1}}
 @media print{.panel-edge{display:none!important}.dashboard-grid{display:block}.layout-panel{margin-bottom:14px}.layout-panel > section.panel-sized{height:auto!important;overflow:visible}.panel-toolbar{display:none!important}}
 .strategy-actual td input.actual-time-input{display:block;width:100%;margin-right:0}
-.actual-recorded.plan-short-stop{background:#245d79}.actual-recorded.plan-long-stop{background:#16334f}
+.actual-recorded.plan-short-stop{background:#1c4a62}.actual-recorded.plan-long-stop{background:#15293f}
 .actual-recorded:is(.plan-short-stop,.plan-long-stop) td:first-child{box-shadow:inset 4px 0 #83d6fb}
 .actual-recorded.plan-long-stop td:first-child{box-shadow:inset 4px 0 #386da5}
 .refuel-chart{display:block;width:100%;height:220px}.refuel-chart[hidden]{display:none}
@@ -147,13 +147,13 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 .race-strategy-timeline>.stint-timeline-axis{grid-column:2}.race-strategy-track-state{background:#244534}
 .race-strategy-timeline .stint-timeline-bar{white-space:nowrap;overflow:hidden;text-overflow:clip;font-size:.75rem;text-align:center;line-height:1.28rem}
 .race-neutral-period{background:#865624;color:#fff4d8}.race-stint-odd{background:#285b72}.race-stint-even{background:#246052}
-.race-stint-track{height:2.7rem}
+.stint-timeline-track.race-stint-track{height:2.7rem}
 .race-stint-track .stint-timeline-bar{bottom:auto;height:1.28rem}
 .race-stint-track .race-strategy-pit{top:1.5rem;height:.3rem;min-width:3px;background:#ffbc67}
 .race-strategy-pit-label{position:absolute;top:1.85rem;transform:translateX(-50%);white-space:nowrap;color:#ffd39c;font-size:.7rem;line-height:1rem}
 .race-strategy-own{outline:1px solid var(--accent)}
 .race-strategy-penalty{position:absolute;top:2px;z-index:1;transform:translateX(-50%);background:#752d36;color:#fff;border-radius:4px;padding:0 .25rem;font-weight:700}
-.stint-drag-handle{cursor:grab;display:inline-block;padding:.35rem}
+.stint-drag-handle{cursor:grab;display:inline-block;padding:.35rem}.stint-drag-handle.is-fixed{cursor:auto}
 .plan-version-control{max-width:220px;margin:0 0 10px}.alternate-plan input,.alternate-plan select{width:100%;min-width:0}
 #alternate-status:empty,#alternate-findings:empty{display:none}
 .car-track-status{display:inline-grid;place-items:center;min-width:1.55rem;height:1.55rem;font-weight:800;vertical-align:middle}
@@ -176,7 +176,7 @@ body:not(.layout-editing) .panel-collapsed .panel-toolbar button:not(:first-of-t
 .pit-history{margin-top:12px}.pit-history .tables{margin-top:6px}
 .pit-analysis-short{background:#83d6fb}.pit-analysis-long{background:#386da5}.pit-analysis-other{background:#c2d0d5}.pit-analysis-open{background:#ffd39c}
 #pit-analysis-timeline .stint-timeline-bar{min-width:3px}
-.manual-pit-stopwatch{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:8px;background:#102e3b}
+.manual-pit-stopwatch{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--wash)}
 .manual-pit-stopwatch h3{margin:0 0 4px}.manual-pit-actions{display:flex;flex-wrap:wrap;gap:6px}.manual-pit-actions button{margin:0}
 a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:2px solid #f4fbfc;outline-offset:2px}
 td :is(input,select,textarea):focus-visible{outline-offset:0}
@@ -209,8 +209,113 @@ button:disabled{opacity:.45;cursor:not-allowed}
 :is(input,select,textarea){font-size:16px!important}input:not([type=checkbox],[type=radio],[type=range]),select{min-height:40px}td input{padding-inline:2px}
 .standings-sort{min-height:40px}.section-info > summary{width:40px;height:40px}details > summary{min-height:40px;align-content:center}
 }
+/* Page heading: one row, so the numbers start near the top of the screen. */
+h1{font-size:clamp(1.45rem,2.2vw,1.85rem);letter-spacing:-.02em;line-height:1.15;margin:0}
+main > header.has-section-info{padding:4px 0;min-height:40px;display:flex;align-items:center}
+main > header .section-info{top:4px;right:0}
+.live-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 16px}.live-head p{margin:0}
+.live-head .warning,#feed-status{color:var(--muted);font-size:.95rem;font-weight:500}
+#feed-status[data-state="problem"]{color:#ffd39c;font-weight:650}
+.dashboard-grid{margin-top:12px}
+section{border-radius:12px}
+button{padding:8px 13px;font-weight:600}
+th{color:var(--muted);font-size:.88rem;font-weight:600}
+tbody tr:not([class]):hover{background:var(--wash)}
+.app-nav a[aria-current]{background:var(--wash);color:var(--text);font-weight:650;box-shadow:inset 0 -3px var(--accent)}
+.app-nav a[aria-current] .tab-icon{color:var(--accent)}
+/* Car summary: a time or a position never breaks in the middle. */
+.metric{border-left:1px solid var(--edge)}
+.metric b{font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1.15}
+.live-focus{grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:14px 10px}
+.live-focus .metric b{margin:4px 0;font-size:1.65rem;overflow-wrap:normal}
+.live-focus .metric small{display:block;line-height:1.4}
+.race-status-value,.pit-timer-value,.big-time{letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.tracker-frame[hidden]{display:none}
+.delta-positive{color:#ffa5a5}
+/* Buttons inside a table row stay small, so one stint does not fill the screen. */
+.adjustable-columns td button{margin:0;padding:4px 9px;min-height:30px;font-size:.82rem}
+.adjustable-columns td:last-child > div{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+.adjustable-columns td:last-child .actual-state{flex:1 0 100%}
+.adjustable-columns td:last-child label{font-size:.82rem}
+.actual-notes{min-height:40px}
+.adjustable-columns td input[type=checkbox]{width:auto;min-width:0;margin:0 5px 0 0}
+.adjustable-columns td label:has(> input[type=checkbox]){display:inline-flex;align-items:center}
+.adjustable-columns td input[type=number]{appearance:textfield}.adjustable-columns td input::-webkit-inner-spin-button{display:none}
+.app-nav{max-width:none}
+@media(max-width:760px){
+.live-head h1{flex:1 0 100%}
+.live-focus{grid-template-columns:repeat(2,minmax(0,1fr))}.live-focus .metric b{font-size:1.35rem}.live-focus .metric:last-child:nth-child(odd){grid-column:1/-1}
+.adjustable-columns td button{min-height:40px}
+}
+/* Phones. Page tabs sit at the bottom under the thumb, stints are cards, wide tables keep the car in view. */
+@media screen and (max-width:760px){
+html{scroll-padding-bottom:84px}
+#app{padding-bottom:76px}
+.app-nav{position:fixed;inset:auto 0 0;z-index:20;padding:4px 6px;border-top:1px solid var(--line);border-bottom:0;background:var(--panel)}
+.app-nav > a{min-width:0;min-height:58px;padding:8px 2px 4px;font-size:.75rem}
+.app-nav a[aria-current]{box-shadow:inset 0 3px var(--accent)}
+.page-tools{display:flex;gap:8px;padding:0 12px 20px}.page-tools button{display:inline-flex;align-items:center;gap:8px;margin:0}.page-tools [hidden]{display:none}
+button:not(.column-grip,.panel-edge),input:not([type=checkbox],[type=radio],[type=range]),select,summary,details > summary{min-height:44px}
+.panel-toolbar button{min-width:44px}
+.section-info{top:8px;right:8px}.section-info > summary{width:44px;height:44px}
+.section-info-body{top:48px}
+.has-section-info > :is(h1,h2,.strategy-data-header,.pit-timer-header){padding-right:48px}
+.standings-views{gap:8px}.standings-sort{min-width:44px;text-align:left}
+input[type=checkbox]{width:22px;height:22px}
+td label:has(> input[type=checkbox]){display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.warning{overflow-wrap:anywhere}
+/* Filters and axis fields: two per row, full width. */
+.control-filters,.pace-filters,.chart-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 10px;align-items:end}
+.control-filters label,.pace-filters label{min-width:0}
+.control-filters button{margin:0}.control-filters small,.pace-filters label:last-child:nth-child(odd),.control-filters label:last-child:nth-child(odd){grid-column:1/-1}
+.pace-filters,.strategy-data-header > label{width:100%}
+/* Wide tables scroll sideways. The car number stays put so a row keeps its name. */
+.tables{overscroll-behavior-x:contain}
+#official-standings :is(th,td):nth-child(3),#virtual-standings :is(th,td):nth-child(5),table:has(> #control-totals) :is(th,td):nth-child(2){position:sticky;left:0;z-index:1;background:var(--panel);box-shadow:1px 0 var(--line)}
+#official-standings .standings-class:not(.our-car) td:nth-child(3),#virtual-standings .standings-class:not(.our-car) td:nth-child(5){background:linear-gradient(var(--class-tint),var(--class-tint)),var(--panel)}
+#liveRace tr.our-car td:is(:nth-child(3),:nth-child(5)){background:#eaff00}
+#liveRace .on-track-rival td:is(:nth-child(3),:nth-child(5)){background:#173e53}
+#control-totals .our-car td:nth-child(2){background:linear-gradient(color-mix(in srgb,var(--accent) 11%,transparent),color-mix(in srgb,var(--accent) 11%,transparent)),var(--panel)}
+table:has(> #control-messages) td:nth-child(4){white-space:normal;min-width:15rem}
+/* Timelines: short, pinned names leave the room to the bars. */
+.race-strategy-timeline{grid-template-columns:6.5rem minmax(32rem,1fr);min-width:40rem}
+.stint-timeline{grid-template-columns:6rem 1fr}
+.race-strategy-timeline > strong,.stint-timeline-driver{position:sticky;left:0;z-index:2;align-self:stretch;display:flex;align-items:center;padding-right:6px;background:var(--panel);font-size:.8rem;line-height:1.2;box-shadow:8px 0 var(--panel),0 8px var(--panel),8px 8px var(--panel)}
+.race-strategy-pit-label{font-size:.75rem}
+/* One card per stint: times first, the rest behind More. */
+.adjustable-columns{display:block;width:100%!important}
+.adjustable-columns :is(colgroup,thead){display:none}
+.adjustable-columns tbody{display:grid;gap:10px}
+.adjustable-columns tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px 8px;padding:10px 12px 12px;border:1px solid var(--line);border-left:4px solid var(--edge);border-radius:8px;background-color:var(--base)}
+.adjustable-columns .plan-short-stop{background-color:#1c4a62;border-left-color:#83d6fb}.adjustable-columns .plan-long-stop{background-color:#15293f;border-left-color:#386da5}
+.adjustable-columns .actual-recorded:not(.plan-short-stop,.plan-long-stop){background-color:#1b3432;border-left-color:var(--success)}
+.adjustable-columns td,.adjustable-columns tr td:first-child{display:block;grid-column:span 3;min-width:0;padding:0;border:0;box-shadow:none!important;overflow:visible;white-space:normal;overflow-wrap:break-word}
+.adjustable-columns td::before{content:attr(data-label);display:block;margin-bottom:3px;color:var(--muted);font-size:.78rem;font-weight:500}
+.adjustable-columns td[data-cell=key]{grid-column:span 2}
+.adjustable-columns td[data-cell=wide]{grid-column:1/-1}
+.adjustable-columns tr td[data-cell=head]{grid-column:1/-1;grid-row:1}.adjustable-columns td[data-cell=driver]{grid-column:2/-1;grid-row:1;z-index:1;margin:0 76px 0 8px}.adjustable-columns td[data-cell=driver]::before,.adjustable-columns td[data-cell=head]::before{display:none}
+.adjustable-columns tr td[data-cell=head]{display:flex;align-items:center;justify-content:space-between;font-size:1.05rem;font-weight:700}
+.adjustable-columns tr:not([data-open]) td:is(:not([data-cell]),[data-cell=wide]){display:none}
+/* Closed cards that only repeat the stint next to them show one row of times. */
+.actual-recorded:not([data-open]) td:is([data-field="Stint start"],[data-field="Pit exit"]),:is(#plan-table,#alternative-table) tr:not([data-open]) td:is([data-field="Pit exit"],[data-field="Drive"]){display:none!important}
+.adjustable-columns td input[type=checkbox]{width:22px;height:22px}
+.adjustable-columns td :is(input:not([type=checkbox]),select,textarea),.strategy-actual td:first-of-type + td input{display:block;width:100%;margin:0;padding-inline:7px}
+.adjustable-columns td button{min-height:44px;padding:0 14px;font-size:.9rem}
+.adjustable-columns td:last-child > div{gap:8px}
+.adjustable-columns td label{white-space:normal}
+.actual-notes{max-width:none}
+.stint-drag-handle{padding:.6rem .3rem .6rem 0;white-space:nowrap}
+}
+@media screen and (max-width:374px){
+#app > main,#liveRace,.race-control{padding-inline:8px}section{padding-inline:8px}
+.adjustable-columns tr{gap:10px 6px;padding-inline:8px}
+.adjustable-columns td :is(input:not([type=checkbox]),select,textarea),.strategy-actual td:first-of-type + td input{padding-inline:3px}
+.app-nav > a{letter-spacing:-.01em}
+}
+@media screen and (max-width:760px) and (orientation:landscape){.app-nav > a{flex-direction:row;justify-content:center;align-items:center;min-height:44px;padding:0 4px}#app{padding-bottom:60px}}
+.stint-more{display:none}@media screen and (max-width:760px){.adjustable-columns td .stint-more{display:inline-flex;align-items:center}}
 </style><div id="app"><nav class="app-nav" aria-label="Race tools"><div class="brand"><img alt="T3 Racing logo" src="/logo.png"><span>T3 Racing<small>Portimão 24H · <span data-team-car>#248</span></small></span></div><a href="#planner"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 6.5h9M4 12h16M4 17.5h6"/><circle cx="16" cy="6.5" r="2"/><circle cx="13" cy="17.5" r="2"/></svg><span>Strategy</span></a><a href="#live"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3.5 12h4l2.5-6 4 12 2.5-6h4"/></svg><span>Live race</span></a><a href="#live-strategy"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 4.5v15h16"/><path d="m7.5 15 3.5-4 3 2.5 5-6.5"/><path d="M15.5 7H19v3.5"/></svg><span>Live race strategy</span></a><a href="#pitstop"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="13.5" r="6.5"/><path d="M12 10v3.5l2 1.5M10 3.5h4M12 3.5V7"/></svg><span>Pitstop</span></a><a href="#control"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 20.5v-16M6 5.5c4-2 7 2 12 0v8c-5 2-8-2-12 0"/></svg><span>Race control</span></a><a href="#info"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8"/><path d="M12 11v5M12 8v.01"/></svg><span>Info</span></a><button type="button" id="layout-toggle" aria-pressed="false"><svg class="tab-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="4" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="6" height="6.5" rx="1.5"/><rect x="14" y="13.5" width="6" height="6.5" rx="1.5"/></svg><span>Edit layout</span></button><button type="button" id="layout-reset" hidden>Reset this window</button></nav><main data-dashboard>
-<header class="has-section-info"><details class="section-info"><summary aria-label="About Strategy" title="About Strategy">i</summary><div class="section-info-body"><p>Provisional plan for 19–20 December 2026. The 95-minute cap and stop rules are provisional. Fuel burn and refuelling use team estimates. Pace, transit, driver-change and service times are editable placeholders.</p></div></details><small>C1 EUROCUP / PORTIMÃO</small><h1>Strategy</h1><small id="status" role="status"></small></header>
+<header class="has-section-info"><details class="section-info"><summary aria-label="About Strategy" title="About Strategy">i</summary><div class="section-info-body"><p>The last stint may be shorter than the minimum.</p><p>Provisional plan for 19–20 December 2026. The 95-minute cap and stop rules are provisional. Fuel burn and refuelling use team estimates. Pace, transit, driver-change and service times are editable placeholders.</p></div></details><h1>Strategy</h1><small id="status" role="status"></small></header>
 <section data-panel="actual-strategy" data-span="12" class="has-section-info strategy-actual" aria-labelledby="actual-heading"><details class="section-info"><summary aria-label="About Actual race strategy" title="About Actual race strategy">i</summary><div class="section-info-body"><p><small>Times are race elapsed (HH:MM:SS). Grey values are the proposed remaining plan. The driver stint clock starts at the last driver change and continues through pit visits without a change. Editing stint time moves pit entry and exit together. Editing pit entry or pit exit shifts the visit while retaining its duration when known. Edit Pit time to change the visit duration. Completed short stops are light blue and long stops are dark blue. Once the long quota is full, an eligible visit of at least 360 seconds can count as a short stop. Drag a column divider to resize. Edit timing, laps or fuel directly. Stint time uses HH:MM:SS. Clear stint time or laps to restore the calculated value. “Use feed” resets corrections and keeps your notes.</small></p><p><small id="actual-fuel-note"></small></p></div></details>
 <h2 id="actual-heading">Actual race strategy · <span data-team-car>#248</span></h2>
 <p id="actual-source" role="status">Waiting for timing data.</p><p id="actual-proposal-status" role="status"></p>
@@ -260,7 +365,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 
 </main>
 <div id="infoView" class="race-control" data-dashboard hidden>
-<header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Info</h1></header>
+<header class="live-head"><h1>Info</h1></header>
 <section data-panel="event-info" data-span="5"><h2>Car and timing source</h2>
 <form id="team-number-form"><label>My car number<input id="team-number" type="number" min="1" max="9999" step="1" required></label><button type="submit">Save car number</button><small id="team-number-status" role="status"></small></form>
 <form id="tracker-form"><label>GetRaceResults event URL<input id="tracker-url" type="url" required placeholder="https://livetiming.getraceresults.com/…"></label><button type="submit">Load tracker</button><small id="tracker-error" class="warning" role="status"></small></form><p><small>The link selects the embedded tracker. Dashboard panels use sample data in this version.</small></p>
@@ -294,9 +399,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </form></section>
 </div>
 <div id="pitstopView" class="race-control" data-dashboard hidden>
-<header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Pitstop</h1><p id="pit-control-source" class="warning">Simulated race-control messages and decisions</p></header>
+<header class="live-head"><h1>Pitstop</h1><p id="pit-control-source" class="warning">Simulated race-control messages and decisions</p></header>
 <section data-panel="pit-timer" data-span="12" aria-labelledby="pit-timers-heading" class="has-section-info"><details class="section-info"><summary aria-label="About Pit timer" title="About Pit timer">i</summary><div class="section-info-body"><p><small>Rehearsal controls. Standings stay on the demo snapshot.</small></p></div></details>
 <div class="pit-timer-header"><div><h2 id="pit-timers-heading">Car <span data-team-car>#248</span> pit timer</h2><small id="pit-timer-status" role="status">Waiting for pit entry</small></div><div class="pit-exit-estimate"><label>Estimated pit box to exit (s)<input id="pit-exit-estimate" type="number" min="0" step="0.1" inputmode="decimal"></label></div></div>
+<p id="stop-and-go-hold" class="warning" role="status"></p>
 <span class="pit-timer-value" id="pit-elapsed" aria-label="Elapsed pit time">—</span>
 <div class="pit-timer-grid">
 <div class="pit-timer-card" id="pit-short-card"><h3>Short stop · 120s</h3><span class="pit-timer-detail" id="pit-short-detail">Waiting for pit entry</span></div>
@@ -315,7 +421,7 @@ button:disabled{opacity:.45;cursor:not-allowed}
 </div>
 </section>
 <section data-panel="pit-stop-analysis" data-span="12" class="has-section-info">
-<details class="section-info"><summary aria-label="About Pit stops" title="About Pit stops">i</summary><div class="section-info-body"><p>Stops count at pit exit. Short stops are over 120 seconds and under 360. Long stops are at least 360 seconds. Mandatory credit also requires a drive time within the configured stint limits. Mark stop-and-go visits here for any car. Driver change is based on the recorded drivers before and after the visit. It never assigns mandatory credit by itself. The timeline includes every recorded pit visit.</p></div></details>
+<details class="section-info"><summary aria-label="About Pit stops" title="About Pit stops">i</summary><div class="section-info-body"><p>Stops count at pit exit. Short stops are over 120 seconds and under 360. Long stops are at least 360 seconds. Mandatory credit also requires a drive time within the configured stint limits. Mark stop-and-go visits here for any car. Driver change is based on the recorded drivers before and after the visit. It never assigns mandatory credit by itself. The timeline includes every recorded pit visit.</p><p>A stop-and-go cannot be served under SC or FCY. A marked visit that enters the pits during one is flagged. One already being served when it starts stays valid.</p></div></details>
 <div class="strategy-data-header"><div><h2>Pit stops</h2><small id="pit-analysis-source"></small></div>
 <label>Team<select id="pit-analysis-car"><option value="248">#248 · Your team</option></select></label></div>
 <div class="tables"><table><thead><tr><th>Stop type</th><th>Completed</th><th>Required</th><th>Left</th></tr></thead><tbody id="pit-analysis-counts"></tbody></table></div>
@@ -383,6 +489,17 @@ function clock(seconds) {
 function minimumStint(settings) {
   return Math.ceil(Number(settings.min ?? defaults.min)*60);
 }
+/* The stint that ends the race may be shorter than the minimum. It still needs one lap. */
+function lastStintMinimum(settings) {
+  return Math.min(minimumStint(settings),Math.max(1,Math.ceil(Number(settings.pace))));
+}
+/* A stop-and-go cannot be started under SC or FCY. One already being served when the period begins stays valid.
+   Returns the period active at pit entry, or an empty text. */
+function stopAndGoConflict(periods,entry) {
+  if (!Number.isFinite(entry)) return '';
+  return (periods ?? []).find(period=>/^(sc|safety car|fcy|full course yellow)$/i.test(period.label) &&
+    entry >= period.from && entry < period.to)?.label ?? '';
+}
 function allocate(config, count, budget) {
   const drivers = driversOf(config);
   const order = Array.from({length:count}, (_, index) => {
@@ -393,12 +510,13 @@ function allocate(config, count, budget) {
   for (const driver of order) turns.set(driver,(turns.get(driver) ?? 0) + 1);
   const targets = order.map(driver=>
     config.mode === 'balance' ? budget / turns.size / turns.get(driver) : budget / count);
-  const minimum = minimumStint(config);
-  if (budget >= count*minimum && targets.some(seconds=>seconds<minimum)) {
-    const surplus = budget-count*minimum;
-    const weights = targets.map(seconds=>Math.max(0,seconds-minimum));
+  const minimums = targets.map((_,index)=>index === count-1 ? lastStintMinimum(config) : minimumStint(config));
+  const required = minimums.reduce((sum,value)=>sum+value,0);
+  if (budget >= required && targets.some((seconds,index)=>seconds<minimums[index])) {
+    const surplus = budget-required;
+    const weights = targets.map((seconds,index)=>Math.max(0,seconds-minimums[index]));
     const total = weights.reduce((sum,value)=>sum+value,0);
-    targets.forEach((value,index)=>{targets[index] = minimum+surplus*weights[index]/total;});
+    targets.forEach((value,index)=>{targets[index] = minimums[index]+(total ? surplus*weights[index]/total : 0);});
   }
   let allocated = 0, target = 0;
   return order.map((driver,index) => {
@@ -519,6 +637,44 @@ function row(body, values) {
     if (value instanceof Node) td.append(value);
     else td.textContent = value;
   }
+  if (body.parentElement.classList.contains('adjustable-columns')) stintCard(body,tr);
+}
+// On a phone each stint row is a card: its cells carry their column name, and More shows the rest.
+const openStints = new Set();
+const stintCardCells = {Stint:'head',Driver:'driver','Stint start':'key',Start:'key','Pit entry':'key','Pit-in / finish':'key','Pit time':'key',
+  'Pit exit':'key','Stint time':'key',Drive:'key','Pit-in margin':'wide','Pit-in window':'wide','Stint delta margin':'wide',
+  'Cumulative delta margin':'wide',Service:'wide','Ballast / change':'wide',Notes:'wide',Corrections:'wide',Actions:'wide'};
+function stintCard(body,tr) {
+  const headers = body.parentElement.tHead.rows[0].cells;
+  for (const [index,td] of [...tr.cells].entries()) {
+    const label = (window.t3EnglishText ?? (node => node.data))(headers[index].firstChild);
+    td.dataset.label = label;
+    td.dataset.field = label;
+    if (stintCardCells[label]) td.dataset.cell = stintCardCells[label];
+  }
+  const key = body.id+':'+tr.sectionRowIndex, name = tr.sectionRowIndex+1;
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'stint-more';
+  const show = () => {
+    const open = openStints.has(key);
+    tr.toggleAttribute('data-open',open);
+    more.textContent = open ? 'Less' : 'More';
+    more.setAttribute('aria-expanded',String(open));
+    more.setAttribute('aria-label',(open ? 'Less' : 'More')+' about stint '+name);
+  };
+  more.onclick = () => {
+    if (!openStints.delete(key)) openStints.add(key);
+    show();
+  };
+  show();
+  if (!tr.cells[0].firstElementChild) {
+    const number = document.createElement('span');
+    number.className = 'stint-drag-handle is-fixed';
+    number.textContent = tr.cells[0].textContent;
+    tr.cells[0].replaceChildren(number);
+  }
+  tr.cells[0].append(more);
 }
 function stamp(seconds) {
   return new Date(Date.parse(config.start + 'Z') + seconds * 1000).toISOString().slice(5,19).replace('T',' ');
@@ -637,8 +793,11 @@ function controls(stop,index,update=updateStop,allowNoStop=false) {
   };
   return [type,services,extra,fuelInput,spare];
 }
-function stintDurationLabel(stint) {
-  return clock(stint.driverSeconds)+(stint.driverSeconds < minimumStint(config) ? ' · below min' : stint.long ? ' · over cap' : '');
+function belowMinimum(stint,index,stints) {
+  return stint.driverSeconds < minimumStint(config) && !(index === stints.length-1 && !stint.stop);
+}
+function stintDurationLabel(stint,short) {
+  return clock(stint.driverSeconds)+(short ? ' · below min' : stint.long ? ' · over cap' : '');
 }
 function shiftOriginalOverrides(order) {
   for (const key of ['stintDrivers','fuelLeftOverrides']) {
@@ -723,7 +882,7 @@ function render() {
   const warnings = [];
   if (result.counts.short !== +config.shortCount || result.counts.long !== +config.longCount) warnings.push('Stop mix differs from the entered requirements');
   if (result.budget <= 0) warnings.push('Pit time consumes the race duration');
-  const short = result.stints.filter(stint => stint.driverSeconds < minimumStint(config)).length;
+  const short = result.stints.filter(belowMinimum).length;
   if (short) warnings.push(short+' stints below the '+config.min+' min minimum');
   const long = result.stints.filter(stint => stint.long).length;
   const low = result.stints.filter(stint => stint.low).length;
@@ -742,7 +901,7 @@ function render() {
   findings.textContent = warnings.length ? warnings.join(' · ') : 'Meets the entered stop mix, stint limits and modelled fuel thresholds.';
   result.stints.forEach((stint,index) => {
     row(schedule,[stint.stop ? stintDragHandle(index,'original') : index+1,driverControl(index),planTime(stint.start),planTime(stint.finish),plannedPitTime(stint.stop),
-      stint.stop ? planTime(stint.finish+stint.stop.total) : '—',stintDurationLabel(stint),
+      stint.stop ? planTime(stint.finish+stint.stop.total) : '—',stintDurationLabel(stint,belowMinimum(stint,index,result.stints)),
       ...deltaMargins(stint.seconds,stint.seconds,0,false,false),expectedLaps(stint.seconds),fuelLeftControl(stint,index),
       ...controls(stint.stop,index),ballastCell(stint,result.stints[index-1],index),originalActions(index)]);
     if (stint.stop) attachStintDrop(schedule.lastElementChild,index,'original',moveOriginalStint);
@@ -1054,9 +1213,9 @@ function makeColumnsResizable(id,defaults,insertedColumn,movedColumn) {
   });
   redraw();
 }
-makeColumnsResizable('actual-table',[58,135,94,94,86,94,94,208,128,220,84,103,105,143,156,140],12);
-makeColumnsResizable('plan-table',[58,135,122,126,110,110,108,128,220,105,90,100,100,95,105,125,155,145],17);
-makeColumnsResizable('alternative-table',[58,135,105,112,110,110,208,105,128,220,105,92,102,120,95,105,125,155,90],9,[14,4]);
+makeColumnsResizable('actual-table',[74,135,98,98,98,98,98,208,128,220,84,103,105,143,156,290],12);
+makeColumnsResizable('plan-table',[74,160,122,126,110,110,108,128,220,105,90,100,100,95,105,125,155,255],17);
+makeColumnsResizable('alternative-table',[74,160,105,112,110,110,208,105,128,220,105,92,102,120,95,105,125,155,90],9,[14,4]);
 const ballastKey = 'portimao-248-ballast-v1';
 const ballastWeights = new Map();
 const ballastMargin = byId('ballast-margin');
@@ -1350,8 +1509,19 @@ function pitHistoryType(car,visit) {
     }
   };
   label.append(box,'Stop-and-go');
-  cell.append(label);
+  cell.append(label,...(visit.kind === 'penalty' ? stopAndGoWarning(visit.entry) : []));
   return cell;
+}
+// SC, FCY and other periods of the race, filled in from timing.
+let cautionPeriods = [];
+function stopAndGoWarning(entry) {
+  const label = stopAndGoConflict(cautionPeriods,entry);
+  if (!label) return [];
+  const warning = document.createElement('small');
+  warning.className = 'warning';
+  warning.textContent = 'Not valid under '+label;
+  warning.title = 'A stop-and-go cannot be served under SC or FCY.';
+  return [warning];
 }
 let refuelPoints = [];
 let refuelVisitCount = 0;
@@ -1424,7 +1594,7 @@ function renderPitAnalysis() {
     const {before,after} = visit;
     const change = closed && stopAndGo ? 'No (penalty)' : closed && before && after ? before !== after ? 'Yes' : 'No' : 'Unknown';
     const inWindow = Number.isFinite(drive)
-      ? drive >= minimumStint(config) && drive <= Number(config.max)*60 ? 'Yes' : 'No' : 'Unknown';
+      ? (drive >= minimumStint(config) || entry >= raceDuration(config)) && drive <= Number(config.max)*60 ? 'Yes' : 'No' : 'Unknown';
     return {...visit,end,index:index+1,inWindow,change,kind:closed ? visit.kind : 'open'};
   });
   const labels = {...stopLabels,short:'Short',long:'Long',other:'Other'};
@@ -1535,7 +1705,7 @@ function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds,ca
   const [next,...later] = stops;
   const stopTime = drive => recordedSeconds ?? stopBudget(settings,next,Math.max(0,targetFuel-fuelAt(drive))).total;
   const minFuel = fuelUsed(settings,minimumDrive);
-  const minimumAfter = later.reduce((sum,stop)=>sum+minimumDrive+stopBudget(settings,stop,minFuel).total,minimumDrive);
+  const minimumAfter = later.reduce((sum,stop)=>sum+minimumDrive+stopBudget(settings,stop,minFuel).total,lastStintMinimum(settings));
   const maximumAfter = later.reduce((sum,stop)=>
     sum+fullStint+stopBudget(settings,stop,fuelUsed(settings,fullStint)).total,fullStint);
   const total = drive => start+drive+stopTime(drive);
@@ -1613,6 +1783,9 @@ function proposeRemainingStrategy(settings,reference,history) {
   const firstCap = Math.floor(Math.min(Number(settings.max)*60-carried,driving+(measured-reserve)/burn));
   const minimum = [currentEntry == null ? Math.max(Math.ceil(driving),minStint-carried) : Math.round(driving),
     ...Array(remaining).fill(minStint)];
+  // With no stop left, the current stint is the last one.
+  if (remaining) minimum[remaining] = Math.max(1,Math.ceil(Number(settings.pace)));
+  else if (currentEntry == null) minimum[0] = Math.max(1,Math.ceil(driving));
   const maximum = [currentEntry == null ? firstCap : Math.min(firstCap,Math.round(driving)),
     ...Array(remaining).fill(fullCap)];
   if (minimum.some((value,index)=>value > maximum[index])) {
@@ -1709,7 +1882,6 @@ function actualProjection(timing,edits,reference,credits) {
     const {entry,exit,tank,fuelAdded,drive} = {...stint,...correction};
     if (Number.isFinite(entry) && Number.isFinite(exit) && exit >= entry && exit <= timing.elapsed) {
       const seconds = Number.isFinite(start) ? entry-start : drive;
-
       const credited = credits.get(String(index+1));
       const kind = credited?.kind;
       driverStart = credited?.continues ? credited.driverStart : exit;
@@ -1717,7 +1889,7 @@ function actualProjection(timing,edits,reference,credits) {
         states[kind]++;
         states.stopsUsed++;
       }
-      if (kind === 'outside') states.pastMinimum = true;
+      if (kind === 'outside' && entry < raceDuration(config)) states.pastMinimum = true;
       const estimatedTank = tank ?? Math.max(0,states.startingFuel-fuelUsed(config,seconds));
       states.startingFuel = Number.isFinite(fuelAdded) ? Math.min(35,estimatedTank+fuelAdded)
         : correction.stopAndGo ? estimatedTank : Number(config.fuel);
@@ -1829,13 +2001,14 @@ function renderActualStrategy() {
       warning.textContent = 'Check times';
       shownDrive.append(warning);
     }
+    const endsRace = values.entry >= raceDuration(config) || !recorded && actualTiming.elapsed >= raceDuration(config);
     if (carried > 0 && clockDrive != null) {
       const elapsedLabel = document.createElement('small');
       elapsedLabel.textContent = 'This driving segment '+clock(drive);
       shownDrive.append(elapsedLabel);
     }
     const aboveLimit = clockDrive != null && clockDrive > Number(config.max)*60;
-    const belowLimit = values.entry != null && clockDrive != null && clockDrive < minimumStint(config) && !corrected.stopAndGo;
+    const belowLimit = values.entry != null && clockDrive != null && clockDrive < minimumStint(config) && !corrected.stopAndGo && !endsRace;
     if (aboveLimit || belowLimit) {
       const warning = document.createElement('small');
       warning.className = 'warning';
@@ -1979,6 +2152,7 @@ function renderActualStrategy() {
       const penaltyLabel = document.createElement('label');
       penaltyLabel.append(penalty,'Stop-and-go');
       state.append(penaltyLabel);
+      if (corrected.stopAndGo) state.append(...stopAndGoWarning(values.entry));
     }
     if (actual || Object.keys(corrected).length) {
       const remove = document.createElement('button');
@@ -2167,7 +2341,10 @@ function alternateTimeControl(stint,index,field,label) {
   };
   const utc = document.createElement('small');
   if (field !== 'drive') utc.textContent = stampHourMinute(shown);
-  else if (stint.driverSeconds < minimumStint(config) || stint.long) utc.textContent = stintDurationLabel(stint);
+  else {
+    const short = belowMinimum(stint,index,alternate);
+    if (short || stint.long) utc.textContent = stintDurationLabel(stint,short);
+  }
   box.append(input,utc);
   return box;
 }
@@ -2189,7 +2366,7 @@ function updateAlternateWarnings(stints) {
   if (stints.some(stint=>stint.stop && stint.stop.total < Number(config[stint.stop.kind])-Math.min(0,stint.stop.spare))) {
     warnings.push('A manually timed pit stop is shorter than its minimum or scheduled service.');
   }
-  if (stints.some(stint => stint.driverSeconds < minimumStint(config))) warnings.push('Some stints fall below the '+config.min+' min minimum.');
+  if (stints.some(belowMinimum)) warnings.push('Some stints fall below the '+config.min+' min minimum.');
   if (stints.some(stint => stint.low)) warnings.push('Some stints fall below the planning fuel reserve.');
   if (stints.some(stint=>stint.stop && Math.max(0,stint.fuel)+stint.stop.litres > 35+1e-8)) {
     warnings.push('A planned refill exceeds the 35 L tank capacity.');
@@ -2309,7 +2486,7 @@ byId('alternate-add').onclick = () => {
 render();
 </script>
 <div id="liveRace" data-dashboard hidden>
-<header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Live race</h1><p><strong id="feed-status">Simulated timing</strong></p></header>
+<header class="live-head"><h1>Live race</h1><p><strong id="feed-status">Simulated timing</strong></p></header>
 
 <section data-panel="race-status" data-span="12" class="race-status-strip" aria-label="Race clock, track state and latest message">
 <div><small>Elapsed</small><strong class="race-status-value" id="race-elapsed">—</strong></div>
@@ -2370,7 +2547,7 @@ render();
 
 </div>
 <div id="liveStrategyView" class="race-control" data-dashboard hidden>
-<header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Live race strategy</h1></header>
+<header class="live-head"><h1>Live race strategy</h1></header>
 <section data-panel="live-strategy-timeline" data-span="12" class="has-section-info">
 <details class="section-info"><summary aria-label="About live strategy timeline">i</summary><div class="section-info-body"><p>Rows follow the overall standings. Stint averages exclude pit laps. Amber bars and timestamps show pit duration. Penalty markers show when a notice was issued. Penalty totals entered by hand have no individual timing information.</p></div></details>
 <h2>Overall standings timeline</h2>
@@ -2385,7 +2562,7 @@ render();
 </section>
 </div>
 <div id="raceControl" class="race-control" data-dashboard hidden>
-<header class="live-head"><small>C1 EUROCUP / PORTIMÃO</small><h1>Race control</h1><p id="control-source" class="warning">Simulated race-control messages and decisions</p></header>
+<header class="live-head"><h1>Race control</h1><p id="control-source" class="warning">Simulated race-control messages and decisions</p></header>
 <section data-panel="penalty-totals" data-span="12" class="has-section-info"><details class="section-info"><summary aria-label="About Team penalty totals" title="About Team penalty totals">i</summary><div class="section-info-body"><p class="live-caption">Light grey values come from the feed. Enter a manual value to override it, or clear the field to restore the feed value. Edit totals in the All penalties view. Times are UTC.</p></div></details>
 <h2>Team penalty totals</h2>
 <div class="control-filters">
@@ -2496,6 +2673,7 @@ render();
   if (opponentWithOurNumber) opponentWithOurNumber.no = 248;
   let elapsed = 2 * 3600 + 46 * 60 + 12;
   const neutralizations = [{from:3000,to:3480,label:'SC'},{from:7800,to:8160,label:'FCY'}];
+  cautionPeriods = neutralizations;
   function demoLaps(car) {
     return Array.from({length:car.laps}, (_,index) => {
       const time = Math.round(elapsed * (index + 1) / car.laps) - 25;
@@ -3083,7 +3261,19 @@ render();
       item.type,item.text,item.ref],item.car===teamCar));
     if (!rows.length) addLiveRow(messageBody,['—','—','—','No messages match these filters','—']);
   }
+  function paintStopAndGoHold() {
+    const state = liveMode ? liveSnapshot.flag ?? '' :
+      neutralizations.find(period=>elapsed>=period.from && elapsed<period.to)?.label ?? '';
+    // A car that came in before the period may finish serving its penalty.
+    const serving = pitTiming && pitTiming.exit == null && !stopAndGoConflict(neutralizations,pitTiming.entry);
+    const held = serving ? '' : stopAndGoConflict([{from:0,to:1,label:state}],0);
+    const message = held ? held+' · Do not serve a stop-and-go now.' : '';
+    const notice = get('stop-and-go-hold');
+    if (notice.textContent !== message) notice.textContent = message;
+    notice.hidden = !message;
+  }
   function paintControl() {
+    paintStopAndGoHold();
     const types = [...new Set(raceControlLog().map(item=>item.type))].sort();
     const options = [...cars].sort((a,b)=>a.no-b.no).map(car=>[String(car.no),'#'+car.no+' · '+car.team]);
     for (const {page,prefix} of controlPages) {
@@ -3578,7 +3768,7 @@ render();
         : elapsed > window.latest ? 'Closed' : until === 0 ? 'Open now' : clock(Math.ceil(until)),
         ours && window && !strategy.inPit
           ? elapsed > window.latest ? 'Closed at '+clock(window.latest)+' elapsed'
-            : '≈ '+Math.ceil(until/Number(config.pace))+' laps to open · closes '+clock(window.latest)+
+            : (until > 0 ? '≈ '+Math.ceil(until/Number(config.pace))+' laps to open · closes ' : 'Closes ')+clock(window.latest)+
               ' elapsed (in '+closingTime+' / '+closeLaps+' whole '+(closeLaps === 1 ? 'lap' : 'laps')+')'
           : ours && strategy?.kind && !strategy.inPit && !window ? 'No feasible window' : ''],
       ['Cumulative delta · last stint',ours && lastDelta ? (lastDelta.value < 0 ? '−' : '+')+clock(Math.abs(lastDelta.value)) : '—',
@@ -3610,6 +3800,17 @@ render();
     catch { layouts = {}; }
     const toolbar = get('layout-toggle');
     const reset = get('layout-reset');
+    // The phone's bottom bar only holds pages; the layout buttons go to the end of the page.
+    const pageTabs = toolbar.parentElement, pageTools = document.createElement('div');
+    pageTools.className = 'page-tools';
+    const phone = window.matchMedia('(max-width:760px)');
+    const placeTools = () => {
+      if (phone.matches) get('app').append(pageTools);
+      else pageTools.remove();
+      (phone.matches ? pageTools : pageTabs).append(toolbar,reset);
+    };
+    phone.addEventListener('change',placeTools);
+    placeTools();
     const dashboards = new Map();
     const settings = document.querySelectorAll('#app section[data-panel]');
     for (const section of settings) {
@@ -3840,7 +4041,7 @@ render();
     buildStandingsViews();
   }
   function applyTiming(data) {
-    liveSnapshot = data;
+    liveSnapshot = data; delete get('feed-status').dataset.state;
     get('feed-status').textContent = [data.status,data.name,data.clockSource === 'First received vehicle passage' ? 'Clock estimated from first passage' : ''].filter(Boolean).join(' · ');
     for (const {prefix} of controlPages) get(prefix+'control-source').textContent = [data.status,data.name,data.penaltySupported ? '' : 'Automatic penalty totals unavailable · manual entries accepted'].filter(Boolean).join(' · ');
     elapsed = Number.isFinite(data.elapsed) ? data.elapsed + (data.running ? data.clockAge ?? 0 : 0) : 0;
@@ -3903,10 +4104,10 @@ render();
         applyTiming(data);
       } catch (error) {
         console.error('Unable to render TeamStream timing',error);
-        get('feed-status').textContent = 'Timing received · display error: '+error.message;
+        get('feed-status').textContent = 'Timing received · display error: '+error.message; get('feed-status').dataset.state = 'problem';
       }
     } catch (error) {
-      get('feed-status').textContent = 'Local timing connector unavailable · '+error.message;
+      get('feed-status').textContent = 'Local timing connector unavailable · '+error.message; get('feed-status').dataset.state = 'problem';
       lastPitSignature = '';
       if (pitTiming?.running) setPitTiming(cars.find(car=>car.no===teamCar)?.pits.at(-1),elapsed,false);
     } finally {

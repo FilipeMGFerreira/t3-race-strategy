@@ -7,7 +7,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from .models import Membership, Profile, Section, TimingPlayback, TimingRecording, Workspace
-from .recordings import capture, capture_active_recordings
+from .recordings import capture, capture_active_recordings, create_playback
 
 
 class RecordingTests(TestCase):
@@ -15,7 +15,7 @@ class RecordingTests(TestCase):
         self.engineer = get_user_model().objects.create_user("recording-engineer")
         Profile.ensure(self.engineer, Profile.Role.ENGINEER)
         self.space = Workspace.objects.create(name="Portimão Race", source=Workspace.Source.PORTIMAO)
-        Membership.objects.create(workspace=self.space, user=self.engineer)
+        Membership.join(workspace=self.space, user=self.engineer)
         self.client.force_login(self.engineer)
         self.route = reverse("recordings", args=[self.space.pk])
 
@@ -83,6 +83,26 @@ class RecordingTests(TestCase):
         self.client.force_login(visitor)
         self.assertEqual(self.client.get(timing_url).status_code, 404)
         self.assertEqual(self.client.post(replay_url, {"action": "play"}).status_code, 404)
+
+    def test_replay_copies_everyone_with_their_roles(self):
+        from .views import assign_driver, driver_membership, set_account_roles
+        driver = get_user_model().objects.create_user("recording-driver")
+        Profile.ensure(driver, Profile.Role.DRIVER)
+        own = Membership.join(self.space, driver, driver_name="Driver 1")
+        boss = get_user_model().objects.create_user("recording-boss")
+        Profile.ensure(boss, Profile.Role.ADMIN, Profile.Role.DRIVER)
+        recording = self.start()
+        replay = create_playback(recording, boss)
+        tasks = {member.user: member.role_values for member in Membership.objects.filter(workspace=replay)}
+        self.assertEqual(tasks, {self.engineer: {"engineer"}, driver: {"driver"}, boss: {"admin"}})
+        self.assertEqual(Membership.objects.get(workspace=replay, user=driver).driver_name, "Driver 1")
+        self.assertEqual(self.client.get(reverse("recordings", args=[replay.pk])).status_code, 200)
+        # The copy is not a second car: the driver can still be renamed, saved and sent home.
+        self.assertEqual(assign_driver(self.space, driver, "Driver 2"), "")
+        self.assertEqual(set_account_roles(driver, [Profile.Role.DRIVER]), "")
+        self.assertEqual(driver_membership(driver), own)
+        other = Workspace.objects.create(name="Other car", source="sample")
+        self.assertIn("already belongs", assign_driver(other, driver, "Driver 2"))
 
     def test_session_change_saves_previous_session(self):
         recording = self.start()

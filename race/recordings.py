@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .feeds import workspace_snapshot
-from .models import Membership, Section, TimingFrame, TimingPlayback, TimingRecording, Workspace
+from .models import Membership, Profile, Section, TimingFrame, TimingPlayback, TimingRecording, Workspace
 
 FRAME_SECONDS = 10
 KEYFRAME_SECONDS = 300
@@ -116,11 +116,10 @@ def create_playback(recording, user):
         space = Workspace.objects.create(name=f"{recording.name[:91]} · Replay", source=Workspace.Source.RECORDING,
                                          car_number=car_number, theme=original.theme)
         TimingPlayback.objects.create(workspace=space, recording=recording)
-        roster = dict(Membership.objects.filter(workspace=original).values_list("user_id", "driver_name"))
-        roster.setdefault(user.pk, "")
-        Membership.objects.bulk_create([
-            Membership(workspace=space, user_id=user_id, driver_name=name) for user_id, name in roster.items()
-        ])
+        for member in Membership.objects.filter(workspace=original).select_related("user").prefetch_related("roles"):
+            Membership.join(space, member.user, member.role_values, driver_name=member.driver_name)
+        # An admin may replay a car without being on it.
+        Membership.join(space, user, [role.role for role in Profile.ensure(user).roles.all() if role.can_create])
         Section.objects.bulk_create([
             Section(workspace=space, key=key, value=value, updated_by=user)
             for key, value in recording.sections.items()
