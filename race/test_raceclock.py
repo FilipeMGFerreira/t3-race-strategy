@@ -76,6 +76,13 @@ class RaceClockTests(TestCase):
         shown = self.see(feed(2000, [(600, 1200, "Red")], duration=24 * HOUR + 600))
         self.assertEqual((shown["elapsed"], shown["remaining"]), (1400, 24 * HOUR - 1400))
 
+    def test_lost_time_counts_down_after_the_scheduled_end(self):
+        """As in Q1 at Portimão on 19 December 2026: 90 minutes with two red flags."""
+        reds = [(594, 1045, "Red"), (1646, 2001, "Red")]
+        for now, left in ((5399, 807), (5400, 806), (5600, 606), (6206, 0), (6300, 0)):
+            shown = self.see(feed(now, reds, duration=5400, remaining=max(0, 5400 - now)))
+            self.assertEqual((shown["remaining"], shown["duration"]), (left, max(5400, now - 806)), now)
+
     def test_delayed_feed_keeps_its_age(self):
         shown = self.see(feed(2000, [(600, 1200, "Red")], clockAge=20, remaining=24 * HOUR - 2020))
         self.assertEqual((shown["elapsed"], shown["clockAge"], shown["remaining"]), (1400, 20, 24 * HOUR - 1420))

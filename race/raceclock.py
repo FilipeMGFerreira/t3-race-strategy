@@ -118,9 +118,10 @@ class RaceClock:
         if not self.stops:
             return snapshot.get("remaining")
         remaining = snapshot.get("remaining")
-        length = self.now + remaining if remaining is not None else snapshot.get("duration")
+        # At the scheduled end the feed stays at zero, while the time lost is still to be raced.
+        length = self.now + remaining if remaining else snapshot.get("duration")
         if length is None:
-            return None
+            return remaining
         # A timekeeper may already have moved the end by the time lost. Do not add that time twice.
         planned = planned or 24 * 3600
         length = min(length, length - self.lost, key=lambda seconds: abs(seconds - planned))
