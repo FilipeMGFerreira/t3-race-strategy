@@ -25,6 +25,7 @@ urlpatterns = [
     path("accounts/<int:user_id>/avatar/", views.account_avatar, name="account_avatar"),
     path("workspaces/<uuid:workspace_id>/state/", views.state, name="state"),
     path("workspaces/<uuid:workspace_id>/timing/", views.timing, name="timing"),
+    path("workspaces/<uuid:workspace_id>/recordings/", views.recordings, name="recordings"),
     path("workspaces/<uuid:workspace_id>/restart/", views.restart, name="restart"),
     path("workspaces/<uuid:workspace_id>/invite/", views.invite, name="invite"),
     path("workspaces/<uuid:workspace_id>/telegram/", views.telegram, name="telegram"),

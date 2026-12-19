@@ -66,7 +66,7 @@ function teamRanking(rows, laps) {
     if (lap.condition === 'Pit lap' || !Number.isFinite(lap.seconds)) continue;
     if (item.best == null || lap.seconds < item.best) {
       item.best = lap.seconds;
-      item.stint = stint ? stint.number : null;
+      item.stint = stint ? stint.driverStintNumber ?? stint.number : null;
     }
   }
   const ranking = [...drivers.values()].sort((a, b) => (a.best ?? Infinity) - (b.best ?? Infinity) || 0);
@@ -296,7 +296,7 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
       if (race.live && planned && !sameName(planned.driver, stint.driver)) {
         driver.push(small('Planned ' + planned.driver));
       }
-      const drive = stint.finish - stint.start;
+      const drive = stint.driverSeconds ?? stint.finish - stint.start;
       const plannedDrive = planned ? planned.finish - planned.start : null;
       const ahead = race.live ? 'Expected' : 'Planned';
       const basis = {
@@ -310,7 +310,7 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
         upcoming: () => stint === coming ? pill('Next', 'next') : pill('Planned', 'planned'),
       }[stint.state]();
       for (const [name, label, value] of [
-        ['number', 'Stint', [String(stint.number)]], ['driver', 'Driver', driver],
+        ['number', 'Stint', [String(stint.driverStintNumber ?? stint.number)]], ['driver', 'Driver', driver],
         ['start', 'Start', timeCell(stint.start, basis.start, planned?.start)],
         ['finish', 'Finish', timeCell(stint.finish, basis.finish, planned?.finish)],
         ['drive', 'Drive', valueCell(basis.drive, clock(drive), '',
