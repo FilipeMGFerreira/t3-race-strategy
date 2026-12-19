@@ -4,6 +4,7 @@ from django.utils import timezone
 from .models import Workspace
 from .replay import PortimaoReplay
 from .shanghai import shanghai_snapshot
+from .portimao import portimao_snapshot
 
 REPLAY = PortimaoReplay()
 
@@ -19,6 +20,8 @@ def workspace_snapshot(space):
     """The current snapshot, or None when the source has no server-side timing."""
     if space.source == Workspace.Source.SHANGHAI:
         return shanghai_snapshot()
+    if space.source == Workspace.Source.PORTIMAO:
+        return portimao_snapshot()
     if space.source == Workspace.Source.REPLAY:
         return replay_snapshot(space)
     return None

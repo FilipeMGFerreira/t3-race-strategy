@@ -136,10 +136,8 @@
     if (sanction?.type === 'stop-and-go') return 'Stop and go';
     return message?.type || 'Penalty';
   }
-  function stintPenalties(car, elapsed, messages) {
-    const stint = car?.stints?.at(-1);
-    const start = Number.isFinite(stint?.start) ? stint.start : 0;
-    const end = Number.isFinite(stint?.entry) && stint.entry <= elapsed ? stint.entry : elapsed;
+  function stintPenalties(car, stint, messages) {
+    const {start,end} = stint;
     return (messages || []).filter(message => {
       if (!isPenalty(message) || message.car !== car.no || !Number.isFinite(message.time)) return false;
       return message.time >= start && message.time <= end;
@@ -185,10 +183,10 @@
     gap.dataset.sign = delta > 0.05 ? 'loss' : delta < -0.05 ? 'gain' : 'even';
     text('last-pit-gap', signedPitDelta(delta) + ' vs #' + target.no + (ahead ? '' : ' behind'));
   }
-  function paintPenalties(car, elapsed) {
+  function paintPenalties(car, stint) {
     const card = $('penalty-card');
     const list = $('penalty-list');
-    const penalties = car ? stintPenalties(car, elapsed, timing?.messages) : [];
+    const penalties = car ? stintPenalties(car, stint, timing?.messages) : [];
     card.dataset.state = penalties.length ? 'penalty' : 'clear';
     list.replaceChildren();
     if (!penalties.length) {
@@ -376,25 +374,18 @@
       showToast(message);
     }
   }
-  function stintSeconds(car, elapsed) {
-    const stint = car.stints?.at(-1);
-    const start = Number.isFinite(stint?.start) ? stint.start : 0;
-    const end = Number.isFinite(stint?.entry) && stint.entry <= elapsed ? stint.entry : elapsed;
-    return Math.max(0, end - start);
-  }
   function lastLap(car) {
     return [...(car.lapTimes || [])].reverse().find(lap => Number.isFinite(lap.seconds)) || null;
   }
-  function stintBest(car) {
-    const stint = car.stints?.at(-1);
-    if (!stint) return null;
-    const start = Number.isFinite(stint.start) ? stint.start : 0;
-    const end = Number.isFinite(stint.exit) ? stint.exit : Number.isFinite(stint.entry) ? stint.entry : Infinity;
+  function stintBest(car, stint) {
+    const {start,end,visits} = stint;
     let best = null;
     for (const lap of car.lapTimes || []) {
       if (lap.condition === 'Pit lap' || !Number.isFinite(lap.seconds)) continue;
       const at = Number(lap.time);
-      if (Number.isFinite(at) ? at <= start || at > end : lap.driver !== stint.driver) continue;
+      if (Number.isFinite(at)) {
+        if (at <= start || at > end || visits.some(pit=>at > pit.entry && at <= (pit.exit ?? end))) continue;
+      } else if (lap.driver !== car.stints?.at(-1)?.driver) continue;
       if (best == null || lap.seconds < best) best = lap.seconds;
     }
     return best;
@@ -559,7 +550,13 @@
     paintRival('ahead', ahead, ahead ? classificationGap(ours, ahead, inClass) : null, true, ours ? 'Class lead' : 'Waiting for the car');
     paintRival('behind', behind, behind ? classificationGap(behind, ours, inClass) : null, false, 'No car behind');
     const lap = ours ? lastLap(ours) : null;
-    const stint = ours ? stintBest(ours) : null;
+    const plan = readJson('portimao-24h-plan-v1');
+    const alternate = readJson('portimao-alternative-plan-v1');
+    const edits = readJson('portimao-248-actual-overrides-v1') || {};
+    const session = (timing.session ?? 'live-waiting') + '-' + teamCar;
+    const driverStint = proposal.currentDriverStint({elapsed,stints:ours?.stints || []},
+      edits[session] ?? {},plan?.config);
+    const stint = ours ? stintBest(ours,driverStint) : null;
     const record = ours ? carBest(ours) : null;
     const sessionBest = sessionBestSeconds(cars);
     text('last-lap', lap ? lapClock(lap.seconds) : '—');
@@ -569,20 +566,17 @@
     $('stint-best-card').dataset.lap = lapMark(stint, sessionBest);
     text('car-best', record ? lapClock(record.seconds) : '—');
     text('car-best-driver', record?.driver || '—');
-    text('stint-time', ours ? clock(stintSeconds(ours, elapsed)) : '—');
-    paintPenalties(ours, elapsed);
+    text('stint-time', ours ? clock(Math.max(0,driverStint.end-driverStint.start)) : '—');
+    paintPenalties(ours, driverStint);
     paintLastPit(ours, ahead, behind);
     const where = ours ? (inPits(ours) ? 'pit' : 'track') : 'wait';
     $('car-state').dataset.where = where;
     setIcon('where-icon', where === 'pit' ? 'i-garage' : where === 'track' ? 'i-car' : 'i-clock');
     text('car-state-label', where === 'pit' ? 'In the pits' : where === 'track' ? 'On track' : 'Not in the feed');
-    const plan = readJson('portimao-24h-plan-v1');
-    const alternate = readJson('portimao-alternative-plan-v1');
-    const edits = readJson('portimao-248-actual-overrides-v1') || {};
     const call = proposal.nextPitCall({
       settings:plan?.config, stops:plan?.stops, alternate, edits,
       timing:{
-        session:(timing.session ?? 'live-waiting') + '-' + teamCar,
+        session,
         elapsed, stints:ours?.stints || [], lapTimes:(ours?.lapTimes || []).map(item => item.time),
       },
       inPits:inPits(ours),

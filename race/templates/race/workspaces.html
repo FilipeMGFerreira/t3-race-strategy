@@ -21,6 +21,7 @@
 <div><h2 translate="no">{% if entry.show_desk %}<a href="{{ entry.desk_url }}">{{ entry.workspace.name }}</a>{% else %}{{ entry.workspace.name }}{% endif %}</h2>
 <p>{{ entry.workspace.get_source_display }}</p></div>
 {% if entry.can_manage %}
+<a class="card-action" href="{% url 'recordings' entry.workspace.id %}">{% include "race/action_icon.html" with icon="open" %}<span>{% if entry.workspace.source == "recording" %}Replay controls{% else %}Recordings{% endif %}</span></a>
 <div class="card-menu">
 <button type="button" class="card-action icon-only" data-menu aria-haspopup="menu" aria-expanded="false" aria-controls="menu-{{ entry.workspace.id }}" aria-label="Workspace actions">{% include "race/action_icon.html" with icon="gear" %}</button>
 <div class="card-menu-panel" id="menu-{{ entry.workspace.id }}" role="menu" hidden>

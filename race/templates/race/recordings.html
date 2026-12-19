@@ -1,0 +1,60 @@
+{% extends "race/base.html" %}
+{% load tz %}
+{% block title %}{% if playback %}Replay controls{% else %}Recordings{% endif %} · {{ space.name }}{% endblock %}
+{% block content %}
+<div class="row">
+<a class="card-action" href="{% url 'workspaces' %}?list=1">Workspaces</a>
+<a class="card-action" href="{% url 'dashboard' space.pk %}"{% if playback %} target="_blank" rel="noopener"{% endif %}>Open desk</a>
+<a class="card-action" href="{% url 'board' space.pk %}">Pit TV</a>
+</div>
+{% if playback %}
+<section>
+<h1>Replay controls</h1>
+<p>{{ space.name }}</p>
+<p role="status">{% if playing %}Playing{% elif offset == duration %}At end{% else %}Paused{% endif %} · {{ offset }} / {{ duration }} seconds from the first recorded frame</p>
+<p>Playback is shared by everyone in this replay workspace. Open the desk in a separate tab to watch while you use these controls.</p>
+{% if duration %}
+<form method="post" class="row">{% csrf_token %}
+<label>Speed <select name="speed">{% for speed in speeds %}<option value="{{ speed }}"{% if speed == playback.speed %} selected{% endif %}>{{ speed }}×</option>{% endfor %}</select></label>
+<button name="action" value="play">Play</button>
+<button name="action" value="pause">Pause</button>
+<button name="action" value="restart">Restart</button>
+<label>Position (seconds) <input name="offset" type="number" min="0" max="{{ duration }}" step="1" value="{{ offset }}"></label>
+<button name="action" value="seek">Seek</button>
+</form>
+{% endif %}
+</section>
+{% else %}
+<section>
+<h1>Recordings</h1>
+<p>{{ space.name }} · {{ space.get_source_display }}</p>
+{% if viewer %}<p><a href="{{ viewer }}" target="_blank" rel="noopener noreferrer">Open official Portimão timing</a></p>{% endif %}
+{% if active %}
+<p role="status"><strong>{{ active.name }}</strong> · {% if active.first_frame_at %}Recording{% else %}Waiting for first timing data{% endif %}</p>
+{% if active.status %}<p>{{ active.status }}</p>{% endif %}
+{% if worker_stale %}<p role="alert">The background worker has not checked this recording recently. Check the Render worker logs.</p>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="recording" value="{{ active.pk }}"><button name="action" value="stop">Stop and save</button></form>
+{% elif recordable %}
+<form method="post" class="row">{% csrf_token %}
+<label>Recording name <input name="name" maxlength="100" required></label>
+<button name="action" value="start">Start recording</button>
+</form>
+<p>Timing is saved every 10 seconds while the background worker runs. Refresh this page to check recording status.</p>
+{% else %}
+<p>Choose a workspace with a live feed or a practice replay to record timing.</p>
+{% endif %}
+</section>
+<section>
+<h2>Saved sessions</h2>
+{% for entry in entries %}
+{% if entry.stopped_at %}
+<div><p><strong>{{ entry.name }}</strong> · {{ entry.started_at|utc|date:"j M Y H:i" }} UTC · {{ entry.status }}</p>
+{% if entry.first_frame_at and can_create %}
+<form method="post">{% csrf_token %}<input type="hidden" name="recording" value="{{ entry.pk }}"><button name="action" value="replay">Create replay workspace</button></form>
+{% elif not entry.first_frame_at %}<p>No timing was captured.</p>{% endif %}
+</div>
+{% endif %}
+{% empty %}<p>No recordings yet.</p>{% endfor %}
+</section>
+{% endif %}
+{% endblock %}

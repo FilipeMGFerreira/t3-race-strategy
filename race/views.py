@@ -34,6 +34,9 @@ from .models import (
     TelegramDelivery, TelegramFoundChannel, Workspace,
 )
 from .settings import BASE
+from .models import TimingPlayback, TimingRecording
+from .portimao import VIEWER as PORTIMAO_VIEWER, portimao_snapshot
+from .recordings import RECORDABLE, SPEEDS, create_playback, playback_offset, recorded_snapshot, stop_recording
 from .shanghai import shanghai_snapshot
 from .telegram import (
     TelegramError, latest_test, queue_reminder, queue_team_message, queue_test, reminders, save_token, saved_token,
@@ -104,7 +107,13 @@ def role_permissions(user):
 
 def driver_membership(user):
     """The car this person drives, if any."""
-    return Membership.objects.filter(user=user, roles__can_driver_area=True).order_by("pk").first()
+    driving = Membership.objects.filter(user=user, roles__can_driver_area=True).order_by("pk")
+    return off_replays(driving).first() or driving.first()
+
+
+def off_replays(members):
+    """Leave out copies made to replay a recording: they do not count as a second car for a driver."""
+    return members.exclude(workspace__source=Workspace.Source.RECORDING)
 
 
 def driver_home_url(user):
@@ -233,11 +242,12 @@ def roster_names(workspace):
 
 def accounts_available_for(workspace, role):
     """Accounts with this role that can still take it on this car. They may already do something else there."""
-    taken = Membership.objects.filter(roles__role=role)
-    if role != Profile.Role.DRIVER:  # A driver drives one car only.
-        taken = taken.filter(workspace=workspace)
-    return (User.objects.filter(profile__roles__role=role).exclude(pk__in=taken.values("user_id"))
-            .select_related("profile").order_by("username"))
+    holding = Membership.objects.filter(roles__role=role)
+    taken = holding.filter(workspace=workspace).values("user_id")
+    available = User.objects.filter(profile__roles__role=role).exclude(pk__in=taken)
+    if role == Profile.Role.DRIVER:  # A driver drives one car only.
+        available = available.exclude(pk__in=off_replays(holding).values("user_id"))
+    return (available.select_related("profile").order_by("username"))
 
 
 def add_member(workspace, user, role, driver_name=""):
@@ -261,8 +271,8 @@ def assign_driver(workspace, user, driver_name):
         if Profile.Role.DRIVER not in profile.role_values:
             return "Choose a driver account."
         list(Membership.objects.select_for_update().filter(user=user))
-        driving = Membership.objects.filter(user=user, roles__role=Profile.Role.DRIVER)
-        if driving.exclude(workspace=workspace).exists():
+        driving = off_replays(Membership.objects.filter(user=user, roles__role=Profile.Role.DRIVER))
+        if workspace.source != Workspace.Source.RECORDING and driving.exclude(workspace=workspace).exists():
             return "This driver already belongs to a workspace."
         if Membership.objects.filter(workspace=workspace, driver_name=name).exclude(user=user).exists():
             return "That roster name is already used on this car."
@@ -275,7 +285,7 @@ def set_account_roles(user, roles):
         profile = profile_for(user)
         profile = Profile.objects.select_for_update().get(pk=profile.pk)
         # With another role as well, the person keeps the other cars in that role.
-        if set(roles) == {Profile.Role.DRIVER} and Membership.objects.filter(user=user).count() > 1:
+        if set(roles) == {Profile.Role.DRIVER} and off_replays(Membership.objects.filter(user=user)).count() > 1:
             return "A driver can belong to only one workspace. Remove the extra workspaces first."
         profile.set_roles(roles)
     return ""
@@ -335,7 +345,11 @@ def workspaces(request):
             return HttpResponseBadRequest("Choose a workspace.")
         if not can_manage_workspace(request.user, space):
             return HttpResponseForbidden("You cannot delete this workspace.")
-        space.delete()
+        with transaction.atomic():
+            space = Workspace.objects.select_for_update().get(pk=space.pk)
+            if TimingPlayback.objects.filter(recording__workspace=space).exists():
+                return HttpResponseBadRequest("Delete this workspace's replay copies before deleting its recordings.")
+            space.delete()
         flash(request, f"{space.name} deleted.")
         return redirect("workspaces")
     if action == "update":
@@ -347,6 +361,11 @@ def workspaces(request):
         edit_form = WorkspaceForm(request.POST, instance=space)
         if edit_form.is_valid():
             with transaction.atomic():
+                previous = Workspace.objects.select_for_update().get(pk=space.pk)
+                if previous.source != edit_form.cleaned_data["source"] and TimingRecording.objects.filter(
+                    workspace=previous, stopped_at=None
+                ).exists():
+                    return HttpResponseBadRequest("Stop the timing recording before changing its source.")
                 space = edit_form.save()
                 sync_team_number(space, request.user)
             flash(request, f"{space.name} saved.")
@@ -465,6 +484,10 @@ def dashboard(request, workspace_id):
     boot = boot_payload(request, gate)
     if gate.workspace.source == Workspace.Source.SHANGHAI:
         boot["source"]["viewer"] = "https://livetiming.getraceresults.com/demo#screen-results"
+    if gate.workspace.source == Workspace.Source.PORTIMAO:
+        boot["source"]["viewer"] = PORTIMAO_VIEWER
+    if gate.can_manage and gate.workspace.source in {*RECORDABLE, Workspace.Source.RECORDING}:
+        boot["source"]["recordingsUrl"] = reverse("recordings", args=[workspace_id])
     script = f"<script>window.t3Workspace={script_json(boot)};\n{STORAGE_SCRIPT}</script>"
     page = with_app_header(request, paint_dashboard(DASHBOARD, gate.workspace.theme))
     head = render_to_string("race/site_head.html", request=request)
@@ -560,9 +583,98 @@ def timing(request, workspace_id):
     space = access(request, workspace_id).workspace
     if space.source == Workspace.Source.SHANGHAI:
         return JsonResponse(shanghai_snapshot())
-    if space.source != Workspace.Source.REPLAY:
+    if space.source == Workspace.Source.PORTIMAO:
+        return JsonResponse(portimao_snapshot())
+    if space.source == Workspace.Source.RECORDING:
+        return JsonResponse(recorded_snapshot(get_object_or_404(TimingPlayback, workspace=space)))
+    if space.source == Workspace.Source.REPLAY:
+        return JsonResponse(replay_snapshot(space))
+    raise Http404
+
+
+@login_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def recordings(request, workspace_id):
+    gate = access(request, workspace_id)
+    if not gate.can_manage:
         raise Http404
-    return JsonResponse(replay_snapshot(space))
+    space = gate.workspace
+    now = timezone.now()
+    if space.source == Workspace.Source.RECORDING:
+        playback = get_object_or_404(TimingPlayback.objects.select_related("recording"), workspace=space)
+        last = playback.recording.frames.order_by("-offset").values_list("offset", flat=True).first() or 0
+        if request.method == "POST":
+            action = request.POST.get("action")
+            if action not in {"play", "pause", "seek", "restart"}:
+                return HttpResponseBadRequest("Choose a playback action.")
+            with transaction.atomic():
+                playback = TimingPlayback.objects.select_for_update().get(pk=playback.pk)
+                offset = playback_offset(playback, last, now)
+                if action == "seek":
+                    try:
+                        offset = int(request.POST.get("offset", ""))
+                    except ValueError:
+                        return HttpResponseBadRequest("Enter a replay position in seconds.")
+                elif action == "restart" or (action == "play" and offset == last):
+                    offset = 0
+                try:
+                    speed = int(request.POST.get("speed", playback.speed))
+                except ValueError:
+                    return HttpResponseBadRequest("Choose a valid playback speed.")
+                if speed not in SPEEDS:
+                    return HttpResponseBadRequest("Choose a valid playback speed.")
+                playing = action in {"play", "restart"} or (action == "seek" and playback.playing_since)
+                playback.offset = min(last, max(0, offset))
+                playback.speed = speed
+                playback.playing_since = now if playing and playback.offset < last else None
+                playback.save(update_fields=["offset", "speed", "playing_since"])
+            return redirect("recordings", workspace_id=workspace_id)
+        offset = playback_offset(playback, last, now)
+        return render(request, "race/recordings.html", {
+            "space": space, "playback": playback, "offset": offset, "duration": last,
+            "playing": bool(playback.playing_since) and offset < last, "speeds": SPEEDS,
+        })
+
+    if request.method == "POST":
+        action = request.POST.get("action")
+        if action == "start":
+            name = request.POST.get("name", "").strip()
+            if not name or len(name) > 100:
+                return HttpResponseBadRequest("Enter a recording name up to 100 characters.")
+            with transaction.atomic():
+                space = Workspace.objects.select_for_update().get(pk=workspace_id)
+                if space.source not in RECORDABLE:
+                    raise Http404
+                TimingRecording.objects.get_or_create(workspace=space, stopped_at=None, defaults={"name": name})
+        elif action in {"stop", "replay"}:
+            with transaction.atomic():
+                space = Workspace.objects.select_for_update().get(pk=workspace_id)
+                try:
+                    recording_id = int(request.POST.get("recording", ""))
+                except ValueError:
+                    return HttpResponseBadRequest("Choose a recording.")
+                recording = get_object_or_404(TimingRecording.objects.select_for_update(), workspace=space,
+                                              pk=recording_id)
+                if action == "stop" and not recording.stopped_at:
+                    stop_recording(recording, now, "Recording saved.")
+                elif action == "replay":
+                    if not recording.stopped_at or not recording.frames.exists() or not gate.perms.can_create:
+                        return HttpResponseBadRequest("A completed recording with timing data is required.")
+                    replay = create_playback(recording, request.user)
+                    return redirect("recordings", workspace_id=replay.pk)
+        else:
+            return HttpResponseBadRequest("Choose a recording action.")
+        return redirect("recordings", workspace_id=workspace_id)
+
+    entries = TimingRecording.objects.filter(workspace=space).order_by("-started_at")
+    active = entries.filter(stopped_at=None).first()
+    return render(request, "race/recordings.html", {
+        "space": space, "entries": entries, "active": active,
+        "worker_stale": active and (active.checked_at or active.started_at) < now-timedelta(seconds=30),
+        "recordable": space.source in RECORDABLE, "can_create": gate.perms.can_create,
+        "viewer": PORTIMAO_VIEWER if space.source == Workspace.Source.PORTIMAO else None,
+    })
 
 
 @login_required

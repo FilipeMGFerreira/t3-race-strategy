@@ -260,6 +260,7 @@ class TelegramTests(TestCase):
         worker = "race.management.commands.notify_worker."
         out = io.StringIO()
         with patch(worker + "bot_token", return_value=""), patch(worker + "Notifier") as notifier, \
+                patch(worker + "capture_active_recordings"), \
                 patch(worker + "saved_token", side_effect=["", "one", "one", "two"]), \
                 patch(worker + "time.sleep", side_effect=[None, None, None, KeyboardInterrupt]):
             call_command("notify_worker", stdout=out)

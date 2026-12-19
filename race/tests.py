@@ -972,12 +972,12 @@ const stints = [];
 let at = 0;
 for (let i=0;i<14;i++) {
   const entry = at+4500, exit = entry+(i<10 ? 130 : 370);
-  stints.push({start:at, entry, exit, driver:"Driver 1"});
+  stints.push({start:at, entry, exit, driver:"Driver "+(i%2+1)});
   at = exit;
 }
 const late = left => nextPitCall({settings:{...defaults, hours:String((at+left)/3600)}, stops:newStops(defaults),
   alternate:null, edits:{}, inPits:false, timing:{session:"s", elapsed:at+60, lapTimes:[],
-  stints:[...stints, {start:at, driver:"Driver 2"}]}});
+  stints:[...stints, {start:at, driver:"Driver 1"}]}});
 const periods = [{from:100, to:200, label:"Safety Car"}, {from:300, to:400, label:"FCY"},
   {from:500, to:600, label:"SC"}, {from:700, to:800, label:"Code 60"}];
 process.stdout.write(JSON.stringify({full:drives(24), short:drives(16.5), at, late:late(5400), tooLate:late(3700),
