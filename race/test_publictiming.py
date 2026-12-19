@@ -90,6 +90,27 @@ class PublicTimingTests(SimpleTestCase):
                                State=f"E{at(390 + 150)}"), 391)
         self.assertEqual([lap["time"] for lap in self.car()["lapTimes"]], [150, 390])
 
+    def test_remaining_is_the_to_go_of_the_page(self):
+        """As in Q1 at Portimão on 19 December 2026: 90 minutes, with 818 seconds held under two red flags."""
+        def left():
+            snapshot = self.session.snapshot()
+            return snapshot["remaining"], snapshot["duration"]
+
+        self.load(600, heat={"e": at(5400), "lt": 5400 * SECOND, "r": 600 * SECOND, "h": False})
+        self.assertEqual(left(), (4800, 5400))
+        self.time = 610
+        self.assertEqual(left(), (4790, 5400))
+        self.tell("h_h", {"r": 610 * SECOND, "q": at(610), "h": True})
+        self.time = 640
+        self.assertEqual(left(), (4790, 5430), "Race Control holds the clock")
+        self.tell("h_h", {"r": 5069 * SECOND, "q": at(5887), "h": False}, 5887)
+        self.assertEqual(left(), (331, 6218), "Past the scheduled end")
+        self.time = 5897
+        self.assertEqual(left()[0], 321)
+        # Another heat does not continue on the old clock.
+        self.tell("h_i", {"n": "Q2", "s": at(7200), "e": at(9000), "lt": 1800 * SECOND, "f": 6}, 7210)
+        self.assertEqual(left(), (1790, 1800))
+
     def test_an_old_heat_time_does_not_hold_the_clock_back(self):
         self.load(100, self.row())
         self.tell("h_h", {"q": at(85)})

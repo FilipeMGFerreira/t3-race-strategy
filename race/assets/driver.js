@@ -33,10 +33,9 @@ function standingsWindow(cars, teamCar, category) {
 // When the race clock was at zero, as a timestamp. Null until something tells.
 function raceStart(timing, elapsed, plannedStart, now, previous) {
   const given = Date.parse(timing?.startedAt);
-  // Time lost while the race clock was stopped moves everything after it.
-  if (Number.isFinite(given)) return {at: given + (timing.clock?.lost || 0) * 1000, live: true, session: timing.session};
+  if (Number.isFinite(given)) return {at: given, live: true, session: timing.session};
   const known = previous?.live && previous.session === timing?.session ? previous : null;
-  if ((timing?.running || timing?.clock?.stopped) && Number.isFinite(elapsed)) {
+  if (timing?.running && Number.isFinite(elapsed)) {
     const at = now - elapsed * 1000;
     // Passages arrive unevenly: ignore small shifts, so the minutes on screen stay still.
     return known && Math.abs(known.at - at) < 20000 ? known : {at, live: true, session: timing.session};
