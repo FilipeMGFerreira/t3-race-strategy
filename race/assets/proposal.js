@@ -106,17 +106,57 @@ function simulate(config, stops) {
   }
   return {stints};
 }
-function stopEligibility(entry,exit,drive,penalty,settings) {
+function stopEligibility(entry,exit,drive,penalty,settings,counts={short:0,long:0}) {
   if (!Number.isFinite(entry) || !Number.isFinite(exit) || exit < entry) return 'open';
   if (penalty) return 'penalty';
   if (!Number.isFinite(drive)) return 'unknown';
   if (drive < minimumStint(settings) || drive > Number(settings.max)*60) return 'outside';
-  return stopKindByTime(exit-entry);
+  const durationKind = stopKindByTime(exit-entry);
+  if (durationKind === 'other') return 'other';
+  if (durationKind === 'long' && counts.long < Number(settings.longCount)) return 'long';
+  if (counts.short < Number(settings.shortCount)) return 'short';
+  return 'extra';
 }
 function countsMandatory(kind) { return kind === 'short' || kind === 'long'; }
 
+function driverContinues(pit) {
+  return Boolean(pit.stopAndGo || pit.before && pit.after && pit.before === pit.after);
+}
+function creditPitVisits(visits,settings,initialStart=0) {
+  const counts = {short:0,long:0};
+  let driverStart = initialStart;
+  return visits.map(pit=>{
+    const drive = pit.entry-driverStart;
+    const kind = stopEligibility(pit.entry,pit.exit,drive,pit.stopAndGo,settings,counts);
+    const continues = driverContinues(pit);
+    const visit = {...pit,drive,kind,continues,driverStart};
+    if (countsMandatory(kind)) counts[kind]++;
+    if (Number.isFinite(pit.exit) && !continues) driverStart = pit.exit;
+    return visit;
+  });
+}
+function ownPitCredits(timing,edits,settings) {
+  let segmentStart, initialStart;
+  const drivers = driversOf(settings);
+  const numberOfRows = Math.max(timing.stints.length,...Object.keys(edits).filter(id=>/^\d+$/.test(id)).map(Number),0);
+  const rows = Array.from({length:numberOfRows},(_,index)=>{
+    const stint = timing.stints[index], correction = edits[index+1];
+    if (correction?.hiddenStint) return null;
+    return {index,...stint,driver:stint?.driver ?? drivers[stint?.driverIndex],...correction};
+  }).filter(Boolean);
+  const visits = rows.flatMap((row,index)=>{
+    const start = segmentStart ?? row.start;
+    if (initialStart == null && Number.isFinite(start)) initialStart = start;
+    if (!Number.isFinite(row.entry) || row.entry > timing.elapsed) return [];
+    const exit = Number.isFinite(row.exit) && row.exit >= row.entry && row.exit <= timing.elapsed ? row.exit : null;
+    if (exit != null) segmentStart = exit;
+    return [{entry:row.entry,exit,segmentStart:start,rowId:String(row.index+1),before:row.driver,
+      after:rows[index+1]?.driver,stopAndGo:row.stopAndGo}];
+  });
+  return creditPitVisits(visits,settings,initialStart ?? 0);
+}
 function proposeRemainingStrategy(settings,reference,history) {
-  const {stopsUsed,short,long,start,elapsed,currentEntry,startingFuel,currentFuel} = history;
+  const {stopsUsed,short,long,start,elapsed,currentEntry,startingFuel,currentFuel,carried=0} = history;
   const owed = {short:Number(settings.shortCount)-short,long:Number(settings.longCount)-long};
   const remaining = owed.short+owed.long;
   const duration = raceDuration(settings);
@@ -130,13 +170,13 @@ function proposeRemainingStrategy(settings,reference,history) {
   const reserve = Number(settings.reserve);
   const driving = Math.max(0,(currentEntry ?? elapsed)-start);
   const minStint = Math.max(minimumStint(settings),Math.ceil(Number(settings.pace)));
-  if (currentEntry != null && driving < minStint) {
+  if (currentEntry != null && driving+carried < minStint) {
     return failure('Pit entry was before the '+settings.min+' min stint minimum. Replanning resumes after pit exit.');
   }
   const measured = currentFuel ?? startingFuel-burn*driving;
   const fullCap = Math.floor(Math.min(Number(settings.max)*60,(target-reserve)/burn));
-  const firstCap = Math.floor(Math.min(Number(settings.max)*60,driving+(measured-reserve)/burn));
-  const minimum = [currentEntry == null ? Math.max(Math.ceil(driving),minStint) : Math.round(driving),
+  const firstCap = Math.floor(Math.min(Number(settings.max)*60-carried,driving+(measured-reserve)/burn));
+  const minimum = [currentEntry == null ? Math.max(Math.ceil(driving),minStint-carried) : Math.round(driving),
     ...Array(remaining).fill(minStint)];
   const maximum = [currentEntry == null ? firstCap : Math.min(firstCap,Math.round(driving)),
     ...Array(remaining).fill(fullCap)];
@@ -185,7 +225,7 @@ function proposeRemainingStrategy(settings,reference,history) {
         const minimumTime = stop.kind === 'long' ? longMinimumTime : shortMinimumTime;
         const occupied = index === 0 && currentEntry != null ? elapsed-currentEntry : 0;
         stop = {...stop,total:Math.max(stop.total,minimumTime,occupied)};
-        if (stop.kind === 'short' && stop.total >= longMinimum) invalid = true;
+        if (stop.kind === 'short' && stop.total >= longMinimum && service.slice(index+1).some(later=>later.kind === 'long')) invalid = true;
       }
       const driver = fleet[(history.index+index)%fleet.length];
       rows.push({driver,start:at,finish,seconds:finish-at,stop,fuel});
@@ -207,7 +247,8 @@ function proposeRemainingStrategy(settings,reference,history) {
   const gap = duration-result.finish;
   if (gap > 0) {
     const row = result.rows.find(stint=>stint.stop &&
-      (stint.stop.kind === 'long' || stint.stop.total+gap < longMinimum));
+      (stint.stop.kind === 'long' || stint.stop.total+gap < longMinimum ||
+        !result.rows.slice(result.rows.indexOf(stint)+1).some(later=>later.stop?.kind === 'long')));
     if (!row) return failure(impossible);
     row.stop.total += gap;
     for (const later of result.rows.slice(result.rows.indexOf(row)+1)) {
@@ -216,14 +257,16 @@ function proposeRemainingStrategy(settings,reference,history) {
     }
   }
   return {rows:result.rows,message:'Proposed · '+owed.short+' short and '+owed.long+
-    ' long stops remaining · '+(stopsUsed+remaining)+' stops total.'};
+    ' long stops remaining · '+(stopsUsed+remaining)+' mandatory stops total.'};
 }
 
 function actualProjection(timing,edits,reference,settings) {
   const rows = timing.stints;
+  const credits = new Map(ownPitCredits(timing,edits,settings).map(visit=>[visit.rowId,visit]));
   const states = {short:0,long:0,stopsUsed:0,start:0,index:0,startingFuel:Number(settings.fuel)};
+  let driverStart = null;
   const history = new Map();
-  const length = Math.max(rows.length,...Object.keys(edits).map(Number),0);
+  const length = Math.max(rows.length,...Object.keys(edits).filter(id=>/^\d+$/.test(id)).map(Number),0);
   for (let index=0;index<length;index++) {
     const stint = rows[index];
     const correction = edits[index+1] ?? {};
@@ -232,10 +275,15 @@ function actualProjection(timing,edits,reference,settings) {
     const {entry,exit,tank,fuelAdded,drive} = {...stint,...correction};
     if (Number.isFinite(entry) && Number.isFinite(exit) && exit >= entry && exit <= timing.elapsed) {
       const seconds = Number.isFinite(start) ? entry-start : drive;
-      if (seconds < minimumStint(settings)) states.pastMinimum = true;
-      if (!correction.stopAndGo) states.stopsUsed++;
-      const kind = stopEligibility(entry,exit,seconds,correction.stopAndGo,settings);
-      if (kind === 'short' || kind === 'long') states[kind]++;
+
+      const credited = credits.get(String(index+1));
+      const kind = credited?.kind;
+      driverStart = credited?.continues ? credited.driverStart : exit;
+      if (countsMandatory(kind)) {
+        states[kind]++;
+        states.stopsUsed++;
+      }
+      if (kind === 'outside') states.pastMinimum = true;
       const estimatedTank = tank ?? Math.max(0,states.startingFuel-fuelUsed(settings,seconds));
       states.startingFuel = Number.isFinite(fuelAdded) ? Math.min(35,estimatedTank+fuelAdded)
         : correction.stopAndGo ? estimatedTank : Number(settings.fuel);
@@ -255,9 +303,9 @@ function actualProjection(timing,edits,reference,settings) {
     ? Math.max(0,states.startingFuel-laps*fuelUsed(settings,Number(settings.pace))) : null);
   const result = correction.stopAndGo && Number.isFinite(currentEntry)
     ? {rows:[],message:'Stop-and-go in progress. The remaining proposal resumes after pit exit.'}
-    : proposeRemainingStrategy(settings,reference,{...states,start,elapsed,currentEntry,currentFuel});
+    : proposeRemainingStrategy(settings,reference,{...states,start,elapsed,currentEntry,currentFuel,carried:Math.max(0,start-(driverStart ?? start))});
   return {...result,index:states.index,start,elapsed,currentEntry,startingFuel:states.startingFuel,
-    currentFuel,short:states.short,long:states.long};
+    currentFuel,short:states.short,long:states.long,credits,driverStart:driverStart ?? start};
 }
 function remainingStopPlan(plan,index,owed,kind) {
   const counts = {...owed};
@@ -278,13 +326,13 @@ function remainingStopPlan(plan,index,owed,kind) {
   }
   return stops;
 }
-function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds) {
+function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds,carried=0) {
   const duration = raceDuration(settings);
   const targetFuel = Number(settings.fuel);
   const reserve = Number(settings.reserve);
   const fullStint = Math.min(Number(settings.max)*60,(targetFuel-reserve)*3600/Number(settings.burnHour));
   const minimumDrive = minimumStint(settings);
-  if (!stops.length || maximumDrive < minimumDrive || fullStint < minimumDrive) return null;
+  if (!stops.length || maximumDrive < Math.max(0,minimumDrive-carried) || fullStint < minimumDrive) return null;
   const [next,...later] = stops;
   const stopTime = drive => recordedSeconds ?? stopBudget(settings,next,Math.max(0,targetFuel-fuelAt(drive))).total;
   const minFuel = fuelUsed(settings,minimumDrive);
@@ -292,7 +340,7 @@ function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds) {
   const maximumAfter = later.reduce((sum,stop)=>
     sum+fullStint+stopBudget(settings,stop,fuelUsed(settings,fullStint)).total,fullStint);
   const total = drive => start+drive+stopTime(drive);
-  const firstPossible = Math.ceil(start+minimumDrive);
+  const firstPossible = Math.ceil(start+Math.max(0,minimumDrive-carried));
   const lastPossible = Math.floor(start+maximumDrive);
   if (firstPossible > lastPossible || total(firstPossible-start)+minimumAfter > duration ||
       total(lastPossible-start)+maximumAfter < duration) return null;
@@ -312,6 +360,7 @@ function pitInWindow(settings,start,fuelAt,maximumDrive,stops,recordedSeconds) {
   }
   return {earliest,latest:low};
 }
+
 function currentPitWindow(settings,proposal,inPits) {
   const owed = {short:Number(settings.shortCount)-proposal.short,long:Number(settings.longCount)-proposal.long};
   const planned = proposal.rows[0];
@@ -328,8 +377,9 @@ function currentPitWindow(settings,proposal,inPits) {
   const tankReference = measured ? driveEnd-windowStart : 0;
   const anchor = measured ? proposal.currentFuel : proposal.startingFuel;
   const fuelAt = seconds => anchor-burn*(seconds-tankReference);
-  const driveCap = Math.min(Number(settings.max)*60,tankReference+(anchor-Number(settings.reserve))/burn);
-  const window = stops.length ? pitInWindow(settings,windowStart,fuelAt,driveCap,stops,null) : null;
+  const carried = Math.max(0,windowStart-proposal.driverStart);
+  const driveCap = Math.min(Number(settings.max)*60-carried,tankReference+(anchor-Number(settings.reserve))/burn);
+  const window = stops.length ? pitInWindow(settings,windowStart,fuelAt,driveCap,stops,null,carried) : null;
   return {...empty,earliest:window?.earliest ?? null,latest:window?.latest ?? null};
 }
 
@@ -345,9 +395,10 @@ function calculateAlternateStint(settings,stint,startingFuel=Number(settings.fue
 }
 
 function referencePlan(settings,stops,alternate) {
-  if (alternate && alternate.view === 'alternate' && Array.isArray(alternate.stints)) {
+  const alternative = alternate?.plans?.[alternate.view] ?? (alternate?.view === 'alternate' ? alternate.stints : null);
+  if (Array.isArray(alternative)) {
     let tank = Number(settings.fuel), previousExit;
-    return alternate.stints.map(stint => {
+    return alternative.map(stint => {
       const row = calculateAlternateStint(settings,{...stint,start:previousExit ?? stint.start},tank);
       tank = row.after;
       previousExit = row.stop ? row.finish+row.stop.total : undefined;
@@ -414,7 +465,14 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
     window:currentPitWindow(resolved,proposal,inPits),
   };
   const current = proposal.rows[0];
+  if (inPits && sessionEdits[proposal.index+1]?.stopAndGo) {
+    return {...plan,state:'none',message:proposal.message,timeLeft:null,lapsLeft:null,target:null};
+  }
   if (!current?.stop) {
+    if (proposal.short >= plan.shortPlanned && proposal.long >= plan.longPlanned) {
+      return {...plan,state:'none',stopClass:'',nextClass:'',service:[],nextService:[],pitTarget:null,
+        message:'Mandatory stops complete',timeLeft:null,lapsLeft:null,target:null};
+    }
     const planned = plannedPitCountdown(resolved, currentStint, timing, inPits, pace, plan.pitTarget);
     if (planned) return {message:proposal.message || '', ...plan, ...planned};
     return {state:'none',message:proposal.message || 'No further stop',timeLeft:null,lapsLeft:null,target:null,...plan};
@@ -457,7 +515,7 @@ function liveStints({settings,stops,alternate,edits,timing}) {
   const driverAt = (index,fallback) => corrections[index+1]?.driver ?? observed[index]?.driver ??
     fleet[observed[index]?.driverIndex] ?? reference[index]?.driver ?? fallback ?? '';
   const rows = [];
-  let previousExit = null;
+  let previousExit = null, driverStintNumber, driverName;
   for (let index=0;index<proposal.index;index++) {
     const correction = corrections[index+1] ?? {};
     if (correction.hiddenStint) continue;
@@ -465,8 +523,16 @@ function liveStints({settings,stops,alternate,edits,timing}) {
     const start = previousExit ?? seen;
     if (![start,entry,exit].every(Number.isFinite) || exit < entry) continue;
     previousExit = exit;
-    rows.push({number:index+1,driver:driverAt(index),start,finish:entry,state:'done',planned:plannedAt(index),
-      stop:{kind:correction.stopAndGo ? 'penalty' : stopKindByTime(exit-entry),total:exit-entry}});
+    const credit = proposal.credits.get(String(index+1));
+    driverStintNumber ??= index+1;
+    driverName ??= driverAt(index);
+    rows.push({number:index+1,driver:driverName,start,finish:entry,state:'done',planned:plannedAt(index),
+      driverStintNumber,driverSeconds:credit?.drive ?? entry-start,
+      stop:{kind:credit?.kind === 'extra' ? 'other' : credit?.kind ?? 'other',total:exit-entry}});
+    if (!credit?.continues) {
+      driverStintNumber = null;
+      driverName = null;
+    }
   }
   const entered = proposal.currentEntry;
   let ahead = proposal.rows;
@@ -487,7 +553,10 @@ function liveStints({settings,stops,alternate,edits,timing}) {
   }
   ahead.forEach((row,offset)=>{
     const index = proposal.index+offset;
-    rows.push({number:index+1,driver:driverAt(index,row.driver),start:row.start,finish:row.finish,stop:row.stop ?? null,planned:plannedAt(index),
+    rows.push({number:index+1,driver:(!offset && driverName) || driverAt(index,row.driver),start:row.start,
+      finish:row.finish,stop:row.stop ?? null,planned:plannedAt(index),
+      driverStintNumber:offset ? index+1 : driverStintNumber ?? index+1,
+      driverSeconds:row.finish-(offset ? row.start : proposal.driverStart),
       state:offset ? 'upcoming' : elapsed >= duration ? 'done' : entered != null ? 'pit' : 'now'});
   });
   return {live:true,proposed:proposal.rows.length > 0,rows};
@@ -502,6 +571,18 @@ function expectedSeconds(rows,driver,elapsed) {
     .reduce((sum,stint)=>sum+Math.max(0,Math.min(elapsed,stint.finish)-stint.start),0);
 }
 
-const t3Proposal = {nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
+function currentDriverStint(timing,edits,settings) {
+  const resolved = {...defaults,...settings};
+  const corrected = {...timing.stints.at(-1),...edits[timing.stints.length]};
+  const visits = ownPitCredits(timing,edits,resolved);
+  const completed = visits.filter(pit=>Number.isFinite(pit.exit));
+  const lastChange = completed.filter(pit=>!pit.continues).at(-1);
+  const start = lastChange?.exit ?? visits[0]?.driverStart ?? corrected.start ?? 0;
+  const open = visits.find(pit=>pit.exit == null);
+  const end = open && !open.continues ? open.entry : timing.elapsed;
+  return {start,end,visits};
+}
+
+const t3Proposal = {currentDriverStint,nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3Proposal;
 if (typeof window !== 'undefined') window.t3Proposal = t3Proposal;
