@@ -3288,6 +3288,13 @@ render();
     }
     return latestFirst ? b-a : a-b;
   }
+  // A message can name several cars, and the reason for a penalty can name others.
+  function messageCars(item) {
+    return item.cars ?? (item.car == null ? [] : [item.car]);
+  }
+  function penalisedCars(item) {
+    return item.sanction?.cars ?? messageCars(item);
+  }
   function penaltyTimeStamp(epoch) {
     return Number.isFinite(epoch) ? new Date(epoch).toISOString().slice(0,19).replace('T',' ') : '—';
   }
@@ -3393,13 +3400,6 @@ render();
     const liveElapsed = !liveMode || Number.isFinite(liveSnapshot.elapsed);
     const plannedDuration = raceDuration(raceConfig());
     const fromFeed = liveMode && Number.isFinite(liveSnapshot.remaining);
-  // A message can name several cars, and the reason for a penalty can name others.
-  function messageCars(item) {
-    return item.cars ?? (item.car == null ? [] : [item.car]);
-  }
-  function penalisedCars(item) {
-    return item.sanction?.cars ?? messageCars(item);
-  }
     const remaining = fromFeed ? liveSnapshot.remaining : liveElapsed ? Math.max(0,plannedDuration-raceElapsed) : null;
     get('race-elapsed').textContent = liveElapsed ? clock(raceElapsed) : '—';
     get('race-remaining').textContent = Number.isFinite(remaining) ? clock(remaining) : '—';
