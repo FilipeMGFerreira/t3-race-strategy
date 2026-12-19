@@ -453,11 +453,26 @@ function plannedPitCountdown(settings, stint, timing, inPits, pace, pitTarget) {
     lapsLeft:Math.max(0, Math.floor(timeLeft / pace)), target,
   };
 }
-function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
+/* The live race can be longer or shorter than planned, when an engineer has set the remaining time.
+   The saved plan stays the reference. */
+function liveSettings(settings,raceSeconds) {
+  return Number.isFinite(raceSeconds) ? {...settings,hours:raceSeconds/3600} : settings;
+}
+/* The driver in the car: a manual choice for this stint first, then the feed. After a stop-and-go the same one continues. */
+function driverOnCar(stints,edits={}) {
+  let index = Math.max(0,stints.length-1);
+  const current = {...stints[index],...edits[index+1]};
+  const next = edits[index+2]?.driver;
+  if (Number.isFinite(current.entry) && !current.stopAndGo && next) return next;
+  while (index > 0 && edits[index]?.stopAndGo) index--;
+  return edits[index+1]?.driver || stints[index]?.driver || '';
+}
+function nextPitCall({settings,stops,alternate,edits,timing,inPits,raceSeconds}) {
   const resolved = {...defaults,...(settings || {})};
   if (!driversOf(resolved).length) resolved.drivers = defaults.drivers;
   const planStops = Array.isArray(stops) && stops.length ? stops : newStops(resolved);
   const reference = referencePlan(resolved,planStops,alternate);
+  Object.assign(resolved,liveSettings(resolved,raceSeconds));
   const sessionEdits = edits && timing && edits[timing.session] || {};
   const proposal = actualProjection(
     {stints:timing?.stints || [],lapTimes:timing?.lapTimes || [],elapsed:Number(timing?.elapsed) || 0},
@@ -507,7 +522,7 @@ function nextPitCall({settings,stops,alternate,edits,timing,inPits}) {
 /* Every stint of the race in order: driven ones as recorded, then the live proposal.
    Without a proposal the saved plan is followed from where the car is now.
    `planned` is the same stint in the saved plan, to compare with. */
-function liveStints({settings,stops,alternate,edits,timing}) {
+function liveStints({settings,stops,alternate,edits,timing,raceSeconds}) {
   const resolved = {...defaults,...(settings || {})};
   if (!driversOf(resolved).length) resolved.drivers = defaults.drivers;
   const planStops = Array.isArray(stops) && stops.length ? stops : newStops(resolved);
@@ -522,6 +537,7 @@ function liveStints({settings,stops,alternate,edits,timing}) {
     return {live:false,proposed:false,rows:reference.map((stint,index)=>({number:index+1,driver:stint.driver || '',
       start:stint.start,finish:stint.finish,stop:stint.stop ?? null,state:'upcoming',planned:plannedAt(index)}))};
   }
+  Object.assign(resolved,liveSettings(resolved,raceSeconds));
   const duration = raceDuration(resolved);
   const elapsed = Number(timing?.elapsed) || 0;
   const fleet = driversOf(resolved);
@@ -597,6 +613,6 @@ function currentDriverStint(timing,edits,settings) {
   return {start,end,visits};
 }
 
-const t3Proposal = {stopAndGoConflict,currentDriverStint,nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
+const t3Proposal = {driverOnCar,stopAndGoConflict,currentDriverStint,nextPitCall,liveStints,drivenSeconds,expectedSeconds,defaults,newStops,simulate,actualProjection,referencePlan};
 if (typeof module !== 'undefined' && module.exports) module.exports = t3Proposal;
 if (typeof window !== 'undefined') window.t3Proposal = t3Proposal;

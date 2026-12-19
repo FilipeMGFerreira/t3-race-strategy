@@ -108,6 +108,22 @@ On Render, `render.yaml` creates the worker as its own service, `t3-race-strateg
 with a separate charge, and every deploy updates it. It waits until an admin saves the bot
 token in the app. Run one worker per bot, so use another bot for local testing.
 
+## Race clock, driver and recording
+
+The top of the Strategy page holds the controls used during a race.
+
+- **Remaining time** follows the timing and the flags. A red flag stops race time, and the next green flag
+  starts it again; a safety car in between does not. Elapsed time, stints, laps and pit visits all leave out the stopped time.
+- **Stop** holds the clock until someone presses **Resume**, also through a green flag. **Resume** during a red
+  flag restarts the clock early. **Edit** sets the remaining time, and the live strategy then plans for that race
+  length. **Back to automatic** clears all of these. Changes apply to everyone in the workspace and to one timing session.
+- **Driver on car** sets the driver of the current stint. While the car is in the pits it sets the next stint's driver.
+- **Session recording** shows what was really saved, and when. The worker saves timing every 10 seconds. If it
+  is not running, any open desk or Pit TV does, and the desk warns about it. When the timing moves to
+  another session, such as from qualifying to the race, the recording is saved and a new one starts for that session,
+  named after it. This goes on until someone presses **Stop and save**, or one recording reaches 48 hours. The practice
+  replay is the exception: its recording ends with the loop, and the desk says so.
+
 ## Engineer workflow
 
 Run `python manage.py test` with `T3_DEV=1`. The included GitHub Actions

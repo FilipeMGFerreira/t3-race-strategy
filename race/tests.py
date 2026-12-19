@@ -146,7 +146,9 @@ class WorkspaceTests(TestCase):
             "cars":[{"no":45,"laps":1}], "elapsed":100,
         }
         with patch("race.views.shanghai_snapshot", return_value=timing) as connector:
-            self.assertEqual(self.client.get(url).json(), timing)
+            answer = self.client.get(url).json()
+            self.assertEqual({key: answer[key] for key in timing}, timing)
+            self.assertFalse(answer["clock"]["stopped"])
             self.client.force_login(self.colleague)
             self.assertEqual(self.client.get(url).status_code, 404)
         connector.assert_called_once()

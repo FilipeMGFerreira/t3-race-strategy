@@ -61,6 +61,13 @@ class PublicTimingTests(SimpleTestCase):
     def car(self, number=248):
         return next(car for car in self.session.snapshot()["cars"] if car["no"] == number)
 
+    def test_best_lap_comes_from_the_page(self):
+        self.load(rows=self.row())
+        self.assertIsNone(self.car()["bestLap"])
+        # It was set before this connection, so it is not among the known laps.
+        self.tell("r_c", cells(0, fastestRoundTime=str(int(139.25 * SECOND))), 2)
+        self.assertEqual((self.car()["bestLap"], self.car()["lapTimes"]), (139.25, []))
+
     def test_laps_use_the_exact_crossing_and_count_once(self):
         self.load(rows=self.row())
         self.lap(150.5, 150.5)

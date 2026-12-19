@@ -36,7 +36,11 @@ from .models import (
 from .settings import BASE
 from .models import TimingPlayback, TimingRecording
 from .portimao import VIEWER as PORTIMAO_VIEWER, portimao_snapshot
-from .recordings import RECORDABLE, SPEEDS, create_playback, playback_offset, recorded_snapshot, stop_recording
+from .raceclock import KEY as CLOCK_KEY, ClockError, change_clock, in_race_time
+from .recordings import (
+    RECORDABLE, SAVED, SPEEDS, STALE, cover_for_worker, create_playback, playback_offset, recorded_snapshot,
+    recording_status, stop_recording,
+)
 from .shanghai import shanghai_snapshot
 from .telegram import (
     TelegramError, latest_test, queue_reminder, queue_team_message, queue_test, reminders, save_token, saved_token,
@@ -454,7 +458,8 @@ def workspace_sections(workspace_id):
     return {section.key: {
         "value": section.value, "revision": section.revision,
         "editor": section.updated_by.get_username() if section.updated_by else "",
-    } for section in Section.objects.filter(workspace_id=workspace_id).select_related("updated_by")}
+    } for section in Section.objects.filter(workspace_id=workspace_id).exclude(key=CLOCK_KEY)
+        .select_related("updated_by")}
 
 
 def boot_payload(request, gate):
@@ -488,6 +493,10 @@ def dashboard(request, workspace_id):
         boot["source"]["viewer"] = PORTIMAO_VIEWER
     if gate.can_manage and gate.workspace.source in {*RECORDABLE, Workspace.Source.RECORDING}:
         boot["source"]["recordingsUrl"] = reverse("recordings", args=[workspace_id])
+        if gate.workspace.source in RECORDABLE:
+            boot["source"]["recordUrl"] = reverse("recording", args=[workspace_id])
+    if gate.can_edit and gate.workspace.source != Workspace.Source.SAMPLE:
+        boot["source"]["clockUrl"] = reverse("race_clock", args=[workspace_id])
     script = f"<script>window.t3Workspace={script_json(boot)};\n{STORAGE_SCRIPT}</script>"
     page = with_app_header(request, paint_dashboard(DASHBOARD, gate.workspace.theme))
     head = render_to_string("race/site_head.html", request=request)
@@ -577,19 +586,91 @@ def state(request, workspace_id):
     return JsonResponse({"error": "Another engineer saved this section first."}, status=409)
 
 
+def feed_snapshot(space):
+    """The timing as the feed gives it, before the workspace's race clock."""
+    if space.source == Workspace.Source.SHANGHAI:
+        return shanghai_snapshot()
+    if space.source == Workspace.Source.PORTIMAO:
+        return portimao_snapshot()
+    if space.source == Workspace.Source.RECORDING:
+        return recorded_snapshot(get_object_or_404(TimingPlayback, workspace=space))
+    if space.source == Workspace.Source.REPLAY:
+        return replay_snapshot(space)
+    raise Http404
+
+
 @login_required
 @never_cache
 def timing(request, workspace_id):
-    space = access(request, workspace_id).workspace
-    if space.source == Workspace.Source.SHANGHAI:
-        return JsonResponse(shanghai_snapshot())
-    if space.source == Workspace.Source.PORTIMAO:
-        return JsonResponse(portimao_snapshot())
-    if space.source == Workspace.Source.RECORDING:
-        return JsonResponse(recorded_snapshot(get_object_or_404(TimingPlayback, workspace=space)))
-    if space.source == Workspace.Source.REPLAY:
-        return JsonResponse(replay_snapshot(space))
-    raise Http404
+    gate = access(request, workspace_id)
+    space = gate.workspace
+    snapshot = feed_snapshot(space)
+    data = in_race_time(snapshot, space)
+    if space.source in RECORDABLE:
+        cover_for_worker(space, snapshot)
+        if gate.can_view_desk:
+            data = dict(data, recording=recording_status(space))
+    return JsonResponse(data)
+
+
+def posted_json(request):
+    try:
+        body = json.loads(request.body)
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+@login_required
+@never_cache
+@require_POST
+def race_clock(request, workspace_id):
+    """Stop, resume or set the race clock, or give it back to the flags."""
+    gate = access(request, workspace_id)
+    if not gate.can_edit:
+        return JsonResponse({"error": "Read-only access."}, status=403)
+    body = posted_json(request)
+    snapshot = feed_snapshot(gate.workspace)
+    try:
+        change_clock(gate.workspace, snapshot, body.get("action"), request.user, body.get("remaining"))
+    except ClockError as error:
+        return JsonResponse({"error": str(error)}, status=400)
+    return JsonResponse({"clock": in_race_time(snapshot, gate.workspace)["clock"]})
+
+
+def start_recording(workspace_id, name):
+    with transaction.atomic():
+        space = Workspace.objects.select_for_update().get(pk=workspace_id)
+        if space.source not in RECORDABLE:
+            raise Http404
+        TimingRecording.objects.get_or_create(workspace=space, stopped_at=None, defaults={"name": name})
+
+
+@login_required
+@never_cache
+@require_POST
+def recording(request, workspace_id):
+    """The desk's record button. It answers with the status that is now stored."""
+    gate = access(request, workspace_id)
+    if not gate.can_manage or gate.workspace.source not in RECORDABLE:
+        raise Http404
+    body = posted_json(request)
+    if body.get("action") == "start":
+        name = str(body.get("name") or "").strip() or f"Session {timezone.now():%d %b %Y %H:%M} UTC"
+        if len(name) > 100:
+            return JsonResponse({"error": "Enter a recording name up to 100 characters."}, status=400)
+        start_recording(workspace_id, name)
+        cover_for_worker(gate.workspace, feed_snapshot(gate.workspace))
+    elif body.get("action") == "stop":
+        with transaction.atomic():
+            Workspace.objects.select_for_update().get(pk=workspace_id)
+            active = TimingRecording.objects.select_for_update().filter(
+                workspace=gate.workspace, pk=body.get("id"), stopped_at=None).first() if type(body.get("id")) is int else None
+            if active:
+                stop_recording(active, timezone.now(), SAVED)
+    else:
+        return JsonResponse({"error": "Choose a recording action."}, status=400)
+    return JsonResponse({"recording": recording_status(gate.workspace)})
 
 
 @login_required
@@ -642,11 +723,7 @@ def recordings(request, workspace_id):
             name = request.POST.get("name", "").strip()
             if not name or len(name) > 100:
                 return HttpResponseBadRequest("Enter a recording name up to 100 characters.")
-            with transaction.atomic():
-                space = Workspace.objects.select_for_update().get(pk=workspace_id)
-                if space.source not in RECORDABLE:
-                    raise Http404
-                TimingRecording.objects.get_or_create(workspace=space, stopped_at=None, defaults={"name": name})
+            start_recording(workspace_id, name)
         elif action in {"stop", "replay"}:
             with transaction.atomic():
                 space = Workspace.objects.select_for_update().get(pk=workspace_id)
@@ -657,7 +734,7 @@ def recordings(request, workspace_id):
                 recording = get_object_or_404(TimingRecording.objects.select_for_update(), workspace=space,
                                               pk=recording_id)
                 if action == "stop" and not recording.stopped_at:
-                    stop_recording(recording, now, "Recording saved.")
+                    stop_recording(recording, now, SAVED)
                 elif action == "replay":
                     if not recording.stopped_at or not recording.frames.exists() or not gate.perms.can_create:
                         return HttpResponseBadRequest("A completed recording with timing data is required.")
@@ -671,7 +748,7 @@ def recordings(request, workspace_id):
     active = entries.filter(stopped_at=None).first()
     return render(request, "race/recordings.html", {
         "space": space, "entries": entries, "active": active,
-        "worker_stale": active and (active.checked_at or active.started_at) < now-timedelta(seconds=30),
+        "worker_stale": active and (active.worker_at or active.started_at) < now - STALE,
         "recordable": space.source in RECORDABLE, "can_create": gate.perms.can_create,
         "viewer": PORTIMAO_VIEWER if space.source == Workspace.Source.PORTIMAO else None,
     })

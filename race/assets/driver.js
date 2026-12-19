@@ -33,9 +33,10 @@ function standingsWindow(cars, teamCar, category) {
 // When the race clock was at zero, as a timestamp. Null until something tells.
 function raceStart(timing, elapsed, plannedStart, now, previous) {
   const given = Date.parse(timing?.startedAt);
-  if (Number.isFinite(given)) return {at: given, live: true, session: timing.session};
+  // Time lost while the race clock was stopped moves everything after it.
+  if (Number.isFinite(given)) return {at: given + (timing.clock?.lost || 0) * 1000, live: true, session: timing.session};
   const known = previous?.live && previous.session === timing?.session ? previous : null;
-  if (timing?.running && Number.isFinite(elapsed)) {
+  if ((timing?.running || timing?.clock?.stopped) && Number.isFinite(elapsed)) {
     const at = now - elapsed * 1000;
     // Passages arrive unevenly: ignore small shifts, so the minutes on screen stay still.
     return known && Math.abs(known.at - at) < 20000 ? known : {at, live: true, session: timing.session};
@@ -181,6 +182,7 @@ if (typeof window !== 'undefined' && window.t3Driver && window.t3Proposal) {
       timing: timing && {
         session: (timing.session ?? 'live-waiting') + '-' + carNumber(), elapsed, stints: ourCar(timing.cars)?.stints || [],
       },
+      raceSeconds: timing?.clock?.raceSeconds,
     });
     start = raceStart(timing, elapsed, saved?.config?.start || proposal.defaults.start, Date.now(), start);
   }
